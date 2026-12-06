@@ -1,0 +1,5 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Report a security vulnerability
+    url: https://github.com/j0rd4nc0d3s/voodoo-osd/security/policy
+    about: Do not open a public issue. Read the security policy and report privately.

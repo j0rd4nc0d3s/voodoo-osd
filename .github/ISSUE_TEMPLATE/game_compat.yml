@@ -1,0 +1,57 @@
+name: Game compatibility
+description: Report whether a game works with voodoo-osd
+labels: ["compatibility"]
+body:
+  - type: input
+    id: game
+    attributes:
+      label: Game and version
+    validations:
+      required: true
+  - type: dropdown
+    id: result
+    attributes:
+      label: Result
+      options:
+        - Works
+        - Works with problems
+        - Does not work
+    validations:
+      required: true
+  - type: input
+    id: cards
+    attributes:
+      label: Card(s) and SLI
+      placeholder: "e.g. Voodoo2 12MB, single"
+    validations:
+      required: true
+  - type: input
+    id: glide
+    attributes:
+      label: Glide version
+    validations:
+      required: true
+  - type: input
+    id: cpu
+    attributes:
+      label: CPU
+    validations:
+      required: true
+  - type: dropdown
+    id: windows
+    attributes:
+      label: Windows version
+      options: ["Windows 98", "Windows 98 SE", "Other (explain below)"]
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: voodoo-osd version
+    validations:
+      required: true
+  - type: textarea
+    id: settings
+    attributes:
+      label: Settings and notes
+      description: Non-default glideovl.ini settings, game settings, workarounds, anything useful. Attach glideovl.log if something went wrong.
