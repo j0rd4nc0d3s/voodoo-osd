@@ -1,0 +1,55 @@
+# CLAUDE.md
+
+Project rules for AI-assisted sessions. They apply equally to human contributors.
+
+## Project
+
+`voodoo-osd` is an on-screen stats overlay (FPS, frame time, CPU load, fill rate) for 3dfx Glide 2.x games on Windows 98 (Voodoo / Voodoo2). It ships as a drop-in `glide2x.dll` proxy plus `glideovl.ini`. Written in C, built with Open Watcom 2.0. Repo: `j0rd4nc0d3s/voodoo-osd`. Status: work in progress.
+
+## Architecture
+
+- The game loads our `glide2x.dll` instead of the real one.
+- On load, the proxy loads the **real** `glide2x.dll` and forwards every exported Glide 2.x function to it (the export list must match the real DLL; see `ref/exports.txt`).
+- Overlay drawing and statistics happen in `grBufferSwap`, just before forwarding the swap.
+- Configuration comes from `glideovl.ini` next to the DLL; diagnostics go to `glideovl.log` next to the DLL.
+
+## Build
+
+```sh
+make CPU=6r all     # i686 (default release); CPU=5r for i586
+make dist           # dist/ with the release files
+make clean
+```
+
+Glide headers are not in the repo: `tools/fetch-glide-headers.sh` downloads them to `third_party/` (verified by SHA-256).
+
+## Planned layout
+
+```
+src/            C sources
+include/        project headers
+tools/          scripts (fetch headers, export comparison, ...)
+docs/           project docs (RELEASING.md)
+third_party/    downloaded headers (git-ignored)
+ref/            reference files such as the real glide2x.dll and exports.txt (git-ignored)
+dist/           build output (git-ignored)
+.github/        workflows, composite actions, templates
+```
+
+## Git workflow
+
+- `main` is protected by a ruleset: **never push to main**. Work on a branch and open a PR.
+- PRs are squash-merged. Use Conventional Commits (`feat:`, `fix:`, `docs:`, `ci:`, `chore:`, ...).
+- Keep commits small. Update `CHANGELOG.md` (`[Unreleased]`) for user-visible changes.
+- Releases: see `docs/RELEASING.md`. Tags are never reused (releases are immutable).
+- GitHub Actions: pin by full commit SHA with a version comment; `permissions: {}` at top level and minimal per job; `persist-credentials: false`; no `pull_request_target`; never interpolate `${{ github.event.* }}` in `run:` (pass it through `env`). Run `actionlint` and `zizmor` before pushing workflow changes.
+
+## Security rules (mandatory)
+
+1. Load the real DLL **only by absolute path** (`GetSystemDirectoryA` + file name, or an INI path that has been validated). Never rely on PATH or the current directory search.
+2. `strcpy`, `strcat`, `sprintf`, `gets` are **forbidden**. Use bounded versions with an explicit size and always terminate with `'\0'`.
+3. Validate and bound every INI value (length, ranges, paths).
+4. No network code. No writes outside the DLL's folder. The log has a maximum size.
+5. Check the return value of every Win32 and Glide call. If the real DLL fails to load, fail safe without crashing the game.
+6. Compile with warnings as errors; `cppcheck` must be clean.
+7. Only the Win32 **ANSI** API available on Windows 98 (no `*W` functions that need Unicode support, no APIs introduced after Win98).

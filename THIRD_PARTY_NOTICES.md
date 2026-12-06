@@ -1,0 +1,15 @@
+# Third-party notices
+
+voodoo-osd itself is MIT-licensed (see [LICENSE](LICENSE)). It uses the following third-party material.
+
+## 3dfx Glide 2.x SDK headers
+
+- **Used for:** declarations of the Glide 2.x API (`glide.h`, `glidesys.h`, `glideutl.h`, `sst1vid.h`, `3dfx.h`).
+- **License:** 3DFX GLIDE Source Code General Public License (the license of the 3dfx Glide source release).
+- **Distribution:** the headers are **not stored in this repository and not redistributed in release artifacts**. They are downloaded at build time from a pinned commit of a public mirror and verified by SHA-256 (see `tools/fetch-glide-headers.sh`). They are copyright 3Dfx Interactive, Inc.
+
+## Open Watcom
+
+- **Used for:** the C compiler, linker and runtime headers/libraries used to build the DLL (Open Watcom 2.0).
+- **License:** Sybase Open Watcom Public License v1.0.
+- **Distribution:** used only as the build toolchain; it is not included in this repository. Release binaries may contain statically linked Open Watcom runtime library code, which is distributed under the Open Watcom license terms. See <https://github.com/open-watcom/open-watcom-v2>.
