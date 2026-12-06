@@ -18,7 +18,6 @@ build/
 ref/
 third_party/glide2x/
 *.dll
-!dist/.keep
 
 # Runtime
 glideovl.log

@@ -1,6 +1,6 @@
 * text=auto eol=lf
-*.ini     text eol=crlf
-*.txt     text eol=crlf
-*.def     text eol=crlf
-*.dll     binary
-*.zip     binary
+*.ini text eol=crlf
+*.txt text eol=crlf
+*.def text eol=crlf
+*.dll binary
+*.zip binary
