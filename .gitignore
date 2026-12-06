@@ -1,0 +1,31 @@
+# Open Watcom
+*.obj
+*.o
+*.err
+*.map
+*.lib
+*.exp
+*.sym
+*.lk1
+*.mk1
+*.res
+
+# Salida
+dist/
+build/
+
+# Binarios y headers de terceros (no redistribuir)
+ref/
+third_party/glide2x/
+*.dll
+!dist/.keep
+
+# Runtime
+glideovl.log
+
+# Editores / SO
+.vscode/
+*.swp
+*~
+.DS_Store
+Thumbs.db
