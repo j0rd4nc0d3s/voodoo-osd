@@ -1,0 +1,5 @@
+rules:
+  # './' is the long-documented form for local composite actions; the newer '$/'
+  # form is not used until it is verified on the runners we rely on.
+  self-repository:
+    disable: true
