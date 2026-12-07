@@ -32,7 +32,14 @@ runs:
 
     - name: Check compiler
       shell: bash
-      run: wcc386 2>&1 | head -n 2
+      run: |
+        # wcc386 without arguments prints its banner and exits 1: capture it instead of piping.
+        out=$(wcc386 2>&1 || true)
+        printf '%s\n' "$out" | head -n 2
+        case "$out" in
+          *"Open Watcom"*) ;;
+          *) echo "::error::Open Watcom compiler did not start"; exit 1 ;;
+        esac
 
     - name: Fetch Glide 2.x headers
       shell: bash
