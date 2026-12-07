@@ -16,6 +16,13 @@ unsigned vo_strlcpy(char *dst, unsigned dstsz, const char *src);
 unsigned vo_strlcat(char *dst, unsigned dstsz, const char *src);
 int vo_ends_with_nocase(const char *s, const char *suffix);
 
+/* Proxy core (src/proxy.c) services for the overlay. */
+void *vo_real_proc(const char *name);           /* address in the real DLL, or NULL */
+int vo_install(const char *name, void *hook);   /* route export 'name' to 'hook'; 1 = ok */
+
+/* Overlay (src/overlay.c): hooks a few exports; does nothing when disabled in the INI. */
+void vo_overlay_init(const char *ini, const char *real_dll_path);
+
 /* Path validation (src/path.c): absolute "X:\..." path, safe characters only. */
 int vo_path_is_safe_absolute(const char *path);
 

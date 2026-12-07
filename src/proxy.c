@@ -8,6 +8,30 @@
 
 static HMODULE g_real;
 
+void *vo_real_proc(const char *name)
+{
+    if (g_real == NULL)
+        return NULL;
+    return (void *)GetProcAddress(g_real, name);
+}
+
+int vo_install(const char *name, void *hook)
+{
+    unsigned i;
+
+    for (i = 0; i < vo_count; i++) {
+        unsigned j = 0;
+
+        while (name[j] != '\0' && vo_names[i][j] == name[j])
+            j++;
+        if (name[j] == '\0' && vo_names[i][j] == '\0') {
+            vo_tbl[i] = hook;
+            return 1;
+        }
+    }
+    return 0;
+}
+
 /* dir = folder of this DLL, with trailing backslash. */
 static int module_dir(HINSTANCE self, char *dir, unsigned size)
 {
@@ -118,6 +142,7 @@ static BOOL attach(HINSTANCE self)
     }
     vo_log_n("exports forwarded: ", vo_count - missing);
     vo_log_n("exports missing: ", missing);
+    vo_overlay_init(ini, real);
     return TRUE;
 }
 

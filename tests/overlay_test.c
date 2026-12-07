@@ -1,0 +1,177 @@
+/* Host-side test of the overlay logic (text, drawing, hooks) with fake Glide
+ * functions. Build and run with:  make test   (needs a host C compiler) */
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include "vo.h"
+#include "../src/overlay.c"
+
+/* ---- fakes for the Win32 / proxy services ---- */
+static DWORD fake_tick;
+DWORD GetTickCount(void) { return fake_tick; }
+UINT GetPrivateProfileIntA(const char *s, const char *k, int d, const char *f)
+{ (void)s; (void)k; (void)f; return (UINT)d; }
+DWORD GetFileVersionInfoSizeA(LPSTR p, DWORD *h) { (void)p; (void)h; return 100; }
+BOOL GetFileVersionInfoA(LPSTR p, DWORD a, DWORD b, void *buf)
+{
+    static VS_FIXEDFILEINFO ff = { 0xFEEF04BDUL, 0, (2UL << 16) | 56, (0UL << 16) | 459 };
+    (void)p; (void)a; (void)b; memcpy(buf, &ff, sizeof ff); return 1;
+}
+BOOL VerQueryValueA(void *buf, const char *q, void **out, UINT *len)
+{ (void)q; *out = buf; *len = sizeof(VS_FIXEDFILEINFO); return 1; }
+void vo_log(const char *m) { (void)m; }
+void vo_log_s(const char *m, const char *v) { (void)m; (void)v; }
+void vo_log_n(const char *m, unsigned long v) { (void)m; (void)v; }
+
+/* ---- fake "real" Glide ---- */
+#define W 320
+#define H 200
+static unsigned short fb[W * H];
+static int real_swaps, locks, unlocks, lock_ok = 1, origin = GR_ORIGIN_UPPER_LEFT;
+static void FX_CALL f_swap(int i) { (void)i; real_swaps++; }
+static FxBool FX_CALL f_query(GrHwConfiguration *h) { (void)h; return 1; }
+static void FX_CALL f_select(int w) { (void)w; }
+static FxBool FX_CALL f_winopen(FxU32 a, GrScreenResolution_t b, GrScreenRefresh_t c,
+    GrColorFormat_t d, GrOriginLocation_t e, int f, int g2) { (void)a;(void)b;(void)c;(void)d;(void)e;(void)f;(void)g2; return 1; }
+static void FX_CALL f_winclose(void) {}
+static void FX_CALL f_dlmip(GrChipID_t t, FxU32 s, FxU32 e, GrTexInfo *i) { (void)t;(void)s;(void)e;(void)i; }
+static void FX_CALL f_dllevel(GrChipID_t t, FxU32 s, GrLOD_t a, GrLOD_t b, GrAspectRatio_t c,
+    GrTextureFormat_t d, FxU32 e, void *p) { (void)t;(void)s;(void)a;(void)b;(void)c;(void)d;(void)e;(void)p; }
+static FxU32 FX_CALL f_memreq(FxU32 e, GrTexInfo *i) { (void)e; (void)i; return 1024UL * 1024UL; }
+static FxU32 FX_CALL f_calc(GrLOD_t a, GrLOD_t b, GrAspectRatio_t c, GrTextureFormat_t d)
+{ (void)a;(void)b;(void)c;(void)d; return 512UL * 1024UL; }
+static FxBool FX_CALL f_lock(GrLock_t t, GrBuffer_t b, GrLfbWriteMode_t m, GrOriginLocation_t o,
+    FxBool p, GrLfbInfo_t *info)
+{
+    (void)t;(void)b;(void)m;(void)o;(void)p;
+    if (!lock_ok) return 0;
+    locks++;
+    info->lfbPtr = fb; info->strideInBytes = W * 2;
+    info->writeMode = GR_LFBWRITEMODE_565; info->origin = origin;
+    return 1;
+}
+static FxBool FX_CALL f_unlock(GrLock_t t, GrBuffer_t b) { (void)t; (void)b; unlocks++; return 1; }
+static FxU32 FX_CALL f_w(void) { return W; }
+static FxU32 FX_CALL f_h(void) { return H; }
+
+static struct { const char *name; void *fn; } reals[] = {
+    {"_grBufferSwap@4", f_swap}, {"_grSstQueryHardware@4", f_query}, {"_grSstSelect@4", f_select},
+    {"_grSstWinOpen@28", f_winopen}, {"_grSstWinClose@0", f_winclose},
+    {"_grTexDownloadMipMap@16", f_dlmip}, {"_grTexDownloadMipMapLevel@32", f_dllevel},
+    {"_grTexTextureMemRequired@8", f_memreq}, {"_grTexCalcMemRequired@16", f_calc},
+    {"_grLfbLock@24", f_lock}, {"_grLfbUnlock@8", f_unlock},
+    {"_grSstScreenWidth@0", f_w}, {"_grSstScreenHeight@0", f_h}, {0, 0}
+};
+static struct { const char *name; void *fn; } hooks[16];
+static int nhooks;
+void *vo_real_proc(const char *n)
+{ int i; for (i = 0; reals[i].name; i++) if (!strcmp(reals[i].name, n)) return reals[i].fn; return NULL; }
+int vo_install(const char *n, void *h) { hooks[nhooks].name = n; hooks[nhooks++].fn = h; return 1; }
+static void *hook(const char *n)
+{ int i; for (i = 0; i < nhooks; i++) if (!strcmp(hooks[i].name, n)) return hooks[i].fn; return NULL; }
+
+/* ---- tiny test framework ---- */
+static int failed;
+#define CHECK(c) do { if (!(c)) { printf("FAIL line %d: %s\n", __LINE__, #c); failed++; } } while (0)
+
+static int lit(int x0, int y0, int w, int h)  /* white pixels in a rectangle of the top-down view */
+{
+    int x, y, n = 0;
+    for (y = y0; y < y0 + h; y++)
+        for (x = x0; x < x0 + w; x++) {
+            int row = origin == GR_ORIGIN_LOWER_LEFT ? H - 1 - y : y;
+            if (fb[row * W + x] == 0xFFFF) n++;
+        }
+    return n;
+}
+
+static void run_frames(int n, DWORD step)
+{
+    int i;
+    for (i = 0; i < n; i++) {
+        fake_tick += step;
+        ((fn_swap)hook("_grBufferSwap@4"))(1);
+    }
+}
+
+int main(void)
+{
+    GrHwConfiguration hw;
+    GrTexInfo ti;
+
+    vo_overlay_init("x.ini", "x.dll");
+    CHECK(nhooks == 7);
+    CHECK(strcmp(g.version, "2.56.0.459") == 0);
+
+    /* before window open nothing is drawn but the real swap is still called */
+    run_frames(3, 10);
+    CHECK(real_swaps == 3 && locks == 0);
+
+    /* hardware as reported to the game: Voodoo2, 4 MB FB, 2 TMUs x 4 MB, SLI */
+    memset(&hw, 0, sizeof hw);
+    hw.num_sst = 1; hw.SSTs[0].type = GR_SSTTYPE_Voodoo2;
+    hw.SSTs[0].sstBoard.VoodooConfig.fbRam = 4;
+    hw.SSTs[0].sstBoard.VoodooConfig.nTexelfx = 2;
+    hw.SSTs[0].sstBoard.VoodooConfig.sliDetect = 1;
+    hw.SSTs[0].sstBoard.VoodooConfig.tmuConfig[0].tmuRam = 4;
+    hw.SSTs[0].sstBoard.VoodooConfig.tmuConfig[1].tmuRam = 4;
+    CHECK(((fn_query)hook("_grSstQueryHardware@4"))(&hw) == 1);
+    ((fn_select)hook("_grSstSelect@4"))(0);
+    CHECK(((fn_winopen)hook("_grSstWinOpen@28"))(0, 0, 0, 0, 0, 2, 0) == 1);
+    CHECK(g.w == W && g.h == H);
+
+    memset(&ti, 0, sizeof ti);
+    ((fn_dlmip)hook("_grTexDownloadMipMap@16"))(0, 0x100000, 0, &ti);          /* top = 2 MB */
+    ((fn_dllevel)hook("_grTexDownloadMipMapLevel@32"))(1, 0x80000, 0, 0, 0, 0, 0, NULL); /* 1 MB */
+    CHECK(g.tex_top[0] == 0x200000UL && g.tex_top[1] == 0x100000UL);
+
+    memset(fb, 0, sizeof fb);
+    run_frames(60, 10);   /* 600 ms at 10 ms/frame = 100 FPS */
+    CHECK(g.nlines == 4);
+    CHECK(strcmp(g.line[0], "FPS 100.0") == 0);
+    CHECK(strcmp(g.line[1], "GLIDE 2.56.0.459") == 0);
+    CHECK(strcmp(g.line[2], "VOODOO2 SLI ON") == 0);
+    CHECK(strcmp(g.line[3], "TEX 3.0/8MB FB 4MB") == 0);
+    CHECK(locks == unlocks && locks == 11);   /* text appears after the first 500 ms */
+    CHECK(real_swaps == 63);
+    CHECK(lit(0, 0, 200, 40) > 100);          /* text is in the top-left corner */
+    CHECK(lit(0, 100, W, H - 100) == 0);      /* and nowhere else */
+    CHECK(lit(250, 0, 70, 40) == 0);
+
+    if (getenv("VO_TEST_DUMP")) {   /* ASCII view of the top-left corner */
+        int x, y;
+        for (y = 0; y < 44; y++) {
+            for (x = 0; x < 150; x++) putchar(fb[y * W + x] == 0xFFFF ? '#' : fb[y * W + x] ? '.' : ' ');
+            putchar('\n');
+        }
+    }
+
+    /* lower-left origin must still draw in the visual top-left */
+    origin = GR_ORIGIN_LOWER_LEFT;
+    memset(fb, 0, sizeof fb);
+    run_frames(1, 10);
+    CHECK(lit(0, 0, 200, 40) > 100);
+    CHECK(lit(0, 100, W, H - 100) == 0);
+    origin = GR_ORIGIN_UPPER_LEFT;
+
+    /* lock failure: never crashes, gives up after 3 tries, real swap still called */
+    lock_ok = 0;
+    {
+        int before = real_swaps;
+        run_frames(10, 10);
+        CHECK(real_swaps == before + 10);
+        CHECK(g.lock_failures == MAX_LOCK_FAILURES);
+    }
+    lock_ok = 1;
+
+    /* window closed: no drawing */
+    ((fn_winclose)hook("_grSstWinClose@0"))();
+    {
+        int l = locks;
+        run_frames(5, 10);
+        CHECK(locks == l);
+    }
+
+    printf(failed ? "%d FAILED\n" : "all overlay tests passed\n", failed);
+    return failed != 0;
+}
