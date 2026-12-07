@@ -6,13 +6,15 @@
  * around every swap that the state comes back identical (exit code 9 if not).
  * SELFTEST_ORIGIN: 1 = open with a lower left origin, 2 = switch to it with
  * grSstOrigin after opening.
+ * SELFTEST_RES: 1 = 1024x768 instead of 640x480.
+ * SELFTEST_REOPEN: 1 = halfway, close the window and open it again at 1024x768.
  * Exit code 0 = everything was forwarded and the state was never changed. */
 #include "fakeutil.h"
 #include <glide.h>
 #define FK_WANT_NAMES
 #include "fake_table.h"
 
-#define BG_COLOR 0x0010          /* dark blue: both the white text and its black shadow show */
+#define BG_COLOR 0x001F          /* blue: white text, black shadow and a half dark box all show */
 
 #define KEY_FRAMES 8
 
@@ -85,7 +87,7 @@ static int run(void)
     HMODULE dll;
     DWORD n;
     unsigned i;
-    unsigned long frames, f, ab1, ab2, origin;
+    unsigned long frames, f, ab1, ab2, origin, res, reopen;
     GrState before, after;
     void (__stdcall *getstate)(GrState *);
     GrHwConfiguration hw;
@@ -141,13 +143,15 @@ static int run(void)
 
     frames = env_num("SELFTEST_FRAMES", 100);
     origin = env_num("SELFTEST_ORIGIN", 0);
+    res = env_num("SELFTEST_RES", 0) != 0 ? GR_RESOLUTION_1024x768 : GR_RESOLUTION_640x480;
+    reopen = env_num("SELFTEST_REOPEN", 0);
     ab1 = env_num("SELFTEST_AB1", 0);
     ab2 = env_num("SELFTEST_AB2", 0);
     init();
     if (!query(&hw))
         return 6;
     select(0);
-    if (!winopen(0, GR_RESOLUTION_640x480, GR_REFRESH_60Hz, 0,
+    if (!winopen(0, (int)res, GR_REFRESH_60Hz, 0,
                  origin == 1 ? GR_ORIGIN_LOWER_LEFT : GR_ORIGIN_UPPER_LEFT, 2, 1))
         return 7;
     if (origin == 2)
@@ -159,6 +163,13 @@ static int run(void)
     dlmip(0, 0, 0, &ti);
     dllevel(1, 0, 0, 0, 0, 0, 0, NULL);
     for (f = 0; f < frames; f++) {
+        if (reopen != 0 && f == frames / 2) {   /* a resolution change */
+            winclose();
+            if (!winopen(0, GR_RESOLUTION_1024x768, GR_REFRESH_60Hz, 0,
+                         GR_ORIGIN_UPPER_LEFT, 2, 1))
+                return 7;
+            hostile_state(dll);
+        }
         if ((ab1 != 0 && f == ab1) || (ab2 != 0 && f == ab2))
             shift_1(1);
         if ((ab1 != 0 && f == ab1 + KEY_FRAMES) || (ab2 != 0 && f == ab2 + KEY_FRAMES))

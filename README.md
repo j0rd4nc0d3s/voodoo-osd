@@ -39,7 +39,7 @@
 
 ## Features
 
-- **Very light:** a proxy that forwards every Glide call to the real DLL and draws 5×7 bitmap text in the top-left corner just before each buffer swap, with Glide's own triangles. No C runtime, no FPU instructions in the proxy, no textures and no frame-buffer lock.
+- **Very light:** a proxy that forwards every Glide call to the real DLL and draws 5×7 bitmap text in a corner of the screen just before each buffer swap, with Glide's own triangles. No C runtime, no FPU instructions in the proxy, no textures and no frame-buffer lock.
 - **Safe by design:** loads the real `glide2x.dll` only by absolute path, never touches the network, only writes next to its own DLL (a size-limited log), validates every value of its INI, and if anything it needs is missing it falls back to a pure pass-through.
 - **What it shows:** FPS, average and worst frame time, real Glide version, board type with its memory and SLI state, resolution and refresh rate, texture and frame-buffer memory, system RAM.
 - **Verifiable releases:** deterministic zip packaging, `SHA256SUMS`, GitHub build-provenance attestation, immutable GitHub releases.
@@ -62,7 +62,7 @@ How it works:
 
 1. Download the release zip and **verify it** (see [below](#verifying-a-download)).
 2. Copy `glide2x.dll` and `glideovl.ini` into the **game's own folder**, next to the game's `.exe` (for some games that is a `System` subfolder, e.g. Unreal Gold).
-3. Start the game. The overlay appears in the top-left corner.
+3. Start the game. The overlay appears in the top-left corner (see `corner` [below](#configuration-glideovlini)).
 
 > **Never replace the `glide2x.dll` in `C:\WINDOWS\SYSTEM`.** That is the real driver runtime, and the proxy needs it. Only ever place the proxy in the game folder.
 
@@ -116,7 +116,7 @@ Now the default renderer (`renderer=glide`) draws the text as untextured triangl
 
 - No texture memory is used and nothing is uploaded: the game's textures are not touched.
 - The whole Glide state is saved with `grGlideGetState` and restored with `grGlideSetState` around the drawing. The overlay also sets its own coordinate origin, so it lands in the same corner whatever the game chose with `grSstOrigin`.
-- Neighbouring font pixels are merged into rectangles, built only when the text changes (twice a second). At most 1024 rectangles, each drawn twice (shadow and text): **never more than 4096 triangles per frame**, and no memory is allocated.
+- Neighbouring font pixels are merged into rectangles, built only when the text changes (twice a second). At most 1024 text rectangles per frame, so **never more than 4096 triangles**: without background each rectangle is drawn twice (shadow and text), with background once, plus two triangles for the box. No memory is allocated.
 - Glide wants the vertex coordinates as `float`; the proxy builds them with integer code, so it never touches the FPU control word or stack.
 
 `renderer=lfb` keeps the old method. Compare them with the [A/B mode](#measuring-the-overlays-cost) below. If the real `glide2x.dll` lacks something the Glide renderer needs, the LFB one is used and `glideovl.log` says so; if neither can work, the proxy only forwards.
@@ -154,7 +154,11 @@ All keys are optional. The file is read once, when the game starts.
 | `[general] real_dll` | *(system dir)* | Absolute path to the real `glide2x.dll`. Validated: `X:\…\*.dll`, no `..` |
 | `[overlay] enabled` | `1` | `0` = pure pass-through, nothing is hooked or drawn |
 | `[overlay] renderer` | `auto` | `glide` (triangles), `lfb` (frame-buffer lock) or `auto` = `glide` ([details](#how-the-overlay-is-drawn)) |
-| `[overlay] size` | `0` | Text size in percent of the 5×7 font, 100–400; `0` = automatic (100). 100 and 200 are the crisp sizes |
+| `[overlay] size` | `0` | Text size in percent of the 5×7 font, 100–400. `0` = automatic by screen height: 100 up to 719 lines, 200 from 720, 300 from 1080. Whole multiples (100, 200, 300, 400) are the crisp sizes |
+| `[overlay] corner` | `tl` | `tl`, `tr`, `bl`, `br`: top/bottom, left/right |
+| `[overlay] margin` | `2` | Pixels between the overlay and the two screen edges, 0–64 |
+| `[overlay] color` | `white` | `white`, `green`, `yellow`, `cyan`, `orange`, `magenta` |
+| `[overlay] background` | `1` | Semi-transparent black box behind the text (`lfb` darkens every other pixel); `0` = text with a shadow instead |
 | `[overlay] start_visible` | `1` | `0` = start hidden (use the hotkey to show it) |
 | `[overlay] hotkey_key` | `R` | A letter, a digit, `F1`…`F12`, or `none` to disable the hotkey |
 | `[overlay] hotkey_alt` | `1` | `1` = either Alt key, `2` = left Alt only (Windows 9x may not tell them apart), `0` = the key alone |
@@ -211,6 +215,6 @@ The DLL lives inside the process of a game, so it is written defensively (bounde
 `voodoo-osd` es un `glide2x.dll` proxy para Windows 98 que muestra un overlay con FPS, tiempo de frame, versión de Glide, tarjeta (Voodoo/Voodoo2, memoria y SLI), resolución, memoria de texturas y de framebuffer, y RAM, en juegos con Glide 2.x. **Estado: en desarrollo; ya está publicada la primera release, v0.1.0.**
 
 - **Instalación:** copia `glide2x.dll` y `glideovl.ini` a la carpeta del juego, junto al `.exe`. **Nunca** sustituyas la `glide2x.dll` de `C:\WINDOWS\SYSTEM`.
-- **Uso:** **Alt + R** muestra u oculta el overlay y **Shift + 1** compara con y sin dibujarlo (el coste queda en `glideovl.log`). Todo se configura en `glideovl.ini` (qué líneas, tamaño del texto, la tecla, o `enabled=0` para desactivarlo).
+- **Uso:** **Alt + R** muestra u oculta el overlay y **Shift + 1** compara con y sin dibujarlo (el coste queda en `glideovl.log`). Todo se configura en `glideovl.ini` (qué líneas, tamaño, esquina, color y fondo del texto, el método de dibujado, la tecla, o `enabled=0` para desactivarlo).
 - **Desinstalación:** borra esos ficheros (y `glideovl.log`) de la carpeta del juego.
 - **Verificación:** `sha256sum -c SHA256SUMS` y `gh attestation verify <zip> --repo j0rd4nc0d3s/voodoo-osd`. Descarga solo desde la página de Releases: una DLL proxy puede dar falsos positivos en el antivirus, y la verificación es la forma de comprobar que el fichero es el legítimo.

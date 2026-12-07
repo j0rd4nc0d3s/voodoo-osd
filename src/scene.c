@@ -3,6 +3,13 @@
 
 extern const unsigned char vo_font5x7[64][5];
 
+int vo_auto_size(int h)
+{
+    int k = h / 360;            /* 480, 600 -> 1; 768, 1024 -> 2; 1200 -> 3 */
+
+    return 100 * (k < 1 ? 1 : (k > 4 ? 4 : k));
+}
+
 static void add(vo_scene *s, int x0, int y0, int x1, int y1, int w, int h)
 {
     vo_rect *r;
@@ -66,11 +73,43 @@ static void add_glyph(vo_scene *s, const unsigned char *gl, int first_col,
 /* const would reject the callers' char[][N] in C. */
 /* cppcheck-suppress constParameter */
 void vo_scene_build(vo_scene *s, char lines[][VO_LINE_CHARS], int n,
-                    int x, int y, int pct, int w, int h)
+                    const vo_style *st, int w, int h)
 {
-    int i, ci;
+    int pct = st->size != 0 ? st->size : vo_auto_size(h);
+    int pad = st->background ? 2 * pct / 100 : 0;
+    int shadow = st->background ? 0 : 1;
+    int chars = 0, bw, bh, x, y, i, ci;
 
     s->n = 0;
+    s->background = st->background;
+    s->rgb = st->rgb;
+    for (i = 0; i < n; i++) {
+        for (ci = 0; ci < VO_LINE_CHARS && lines[i][ci] != '\0'; ci++)
+            ;
+        if (ci > chars)
+            chars = ci;
+    }
+    if (chars == 0) {
+        s->background = 0;
+        return;
+    }
+    /* a character is 6 columns and a line 9 rows, minus the gap after the last one */
+    bw = (chars * 6 - 1) * pct / 100 + 2 * pad + shadow;
+    bh = ((n - 1) * 9 + 7) * pct / 100 + 2 * pad + shadow;
+    x = (st->corner == VO_TOP_RIGHT || st->corner == VO_BOTTOM_RIGHT)
+        ? w - st->margin - bw : st->margin;
+    y = (st->corner == VO_BOTTOM_LEFT || st->corner == VO_BOTTOM_RIGHT)
+        ? h - st->margin - bh : st->margin;
+    if (x < 0)
+        x = 0;
+    if (y < 0)
+        y = 0;
+    s->box.x0 = (short)x;
+    s->box.y0 = (short)y;
+    s->box.x1 = (short)(x + bw < w ? x + bw : w);
+    s->box.y1 = (short)(y + bh < h ? y + bh : h);
+    x += pad;
+    y += pad;
     for (i = 0; i < n; i++) {
         for (ci = 0; ci < VO_LINE_CHARS && lines[i][ci] != '\0'; ci++) {
             unsigned char ch = (unsigned char)lines[i][ci];

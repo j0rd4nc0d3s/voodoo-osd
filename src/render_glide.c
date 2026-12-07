@@ -144,7 +144,10 @@ void vo_glide_draw(const vo_scene *s, FxU32 w, FxU32 h)
         return;
     p.get(&saved.state);
     setup(w, h);
-    text(s, 1, (int)w, (int)h, 0x000000UL);     /* shadow first, then the text */
-    text(s, 0, (int)w, (int)h, 0xFFFFFFUL);
+    if (s->background)
+        rect(s->box.x0, s->box.y0, s->box.x1, s->box.y1, 0x000000UL, VO_BG_ALPHA);
+    else
+        text(s, 1, (int)w, (int)h, 0x000000UL); /* shadow first, then the text */
+    text(s, 0, (int)w, (int)h, s->rgb);
     p.set(&saved.state);
 }
