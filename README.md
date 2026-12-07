@@ -1,50 +1,124 @@
-# voodoo-osd
+<h1 align="center">voodoo-osd</h1>
 
-On-screen stats overlay (FPS, frame time, CPU load, fill rate) for 3dfx Glide 2.x games on Windows 98 — a drop-in `glide2x.dll` proxy, no driver changes.
+<p align="center">
+  <b>On-screen stats overlay for 3dfx Glide 2.x games on Windows 98</b><br>
+  FPS · frame time · Glide version · Voodoo / Voodoo2 / SLI · memory — as a drop-in <code>glide2x.dll</code>, no driver changes.
+</p>
 
-> **Status: work in progress.** There is no release yet. The proxy and overlay build and are being tested on real hardware (Windows 98 + Voodoo).
+<p align="center">
+  <a href="https://github.com/j0rd4nc0d3s/voodoo-osd/releases"><img alt="Latest release" src="https://img.shields.io/github/v/release/j0rd4nc0d3s/voodoo-osd?include_prereleases&sort=semver&display_name=tag&logo=github"></a>
+  <a href="LICENSE"><img alt="License: MIT" src="https://img.shields.io/github/license/j0rd4nc0d3s/voodoo-osd"></a>
+  <img alt="Platform: Windows 98 / 98 SE" src="https://img.shields.io/badge/platform-Windows%2098%20%2F%2098%20SE-0078d4">
+  <img alt="3dfx Voodoo and Voodoo2, Glide 2.x" src="https://img.shields.io/badge/3dfx-Voodoo%20%2F%20Voodoo2%20%C2%B7%20Glide%202.x-e2231a">
+  <img alt="Status: work in progress" src="https://img.shields.io/badge/status-work%20in%20progress-orange">
+</p>
+
+<p align="center">
+  <a href="https://github.com/j0rd4nc0d3s/voodoo-osd/actions/workflows/ci.yml"><img alt="CI" src="https://github.com/j0rd4nc0d3s/voodoo-osd/actions/workflows/ci.yml/badge.svg?branch=main"></a>
+  <a href="https://github.com/j0rd4nc0d3s/voodoo-osd/actions/workflows/codeql.yml"><img alt="CodeQL" src="https://github.com/j0rd4nc0d3s/voodoo-osd/actions/workflows/codeql.yml/badge.svg?branch=main"></a>
+  <a href="https://github.com/j0rd4nc0d3s/voodoo-osd/actions/workflows/workflow-lint.yml"><img alt="Workflow lint" src="https://github.com/j0rd4nc0d3s/voodoo-osd/actions/workflows/workflow-lint.yml/badge.svg?branch=main"></a>
+</p>
+
+<p align="center">
+  <a href="SECURITY.md"><img alt="Security policy" src="https://img.shields.io/badge/security-policy%20%2B%20private%20reporting-2ea44f?logo=github"></a>
+  <a href=".github/dependabot.yml"><img alt="Dependabot: GitHub Actions" src="https://img.shields.io/badge/dependabot-actions%20updates-025e8c?logo=dependabot"></a>
+  <img alt="Actions pinned by commit SHA" src="https://img.shields.io/badge/actions-pinned%20by%20SHA-2ea44f">
+  <a href="https://scorecard.dev/viewer/?uri=github.com/j0rd4nc0d3s/voodoo-osd"><img alt="OpenSSF Scorecard" src="https://api.securityscorecards.dev/projects/github.com/j0rd4nc0d3s/voodoo-osd/badge"></a>
+  <img alt="Signed build provenance and immutable releases" src="https://img.shields.io/badge/releases-attested%20%2B%20immutable-2ea44f">
+</p>
+
+> **Status: work in progress.** There is no published release yet. The proxy and the overlay build and have been tested on real hardware (Windows 98, Voodoo2 12 MB SLI pair, Unreal Gold); compatibility with other games is still being collected.
 
 *(Resumen en español al final.)*
 
-## What it is
+## Contents
 
-`voodoo-osd` is a proxy `glide2x.dll`. The game loads it instead of the real Glide runtime; it forwards every Glide call to the real `glide2x.dll` and, on `grBufferSwap`, draws a small statistics overlay in the top-left corner: FPS, the real Glide version, board type and whether SLI is on, and texture/frame-buffer memory. Texture memory *used* is an estimate (the highest texture address the game has written), because Glide 2.x does not report usage. Everything can be switched off in `glideovl.ini`.
+[Features](#features) · [Install](#installation) · [Using it](#using-it) · [Configuration](#configuration-glideovlini) · [Verify a download](#verifying-a-download) · [Compatibility](#compatibility) · [Building](#building) · [Security](#security) · [Español](#resumen-en-español)
+
+## Features
+
+- **Very light:** a proxy that forwards every Glide call to the real DLL and draws 5×7 bitmap text in the top-left corner just before each buffer swap. No C runtime, no floating point, one frame-buffer lock per frame.
+- **Safe by design:** loads the real `glide2x.dll` only by absolute path, never touches the network, only writes next to its own DLL (a size-limited log), validates every value of its INI, and if anything it needs is missing it falls back to a pure pass-through.
+- **What it shows:** FPS, average and worst frame time, real Glide version, board type with its memory and SLI state, resolution and refresh rate, texture and frame-buffer memory, system RAM.
+- **Verifiable releases:** deterministic zip packaging, `SHA256SUMS`, GitHub build-provenance attestation, immutable GitHub releases.
+
+How it works:
+
+```
+ game  ──►  glide2x.dll (voodoo-osd)  ──►  real glide2x.dll (C:\WINDOWS\SYSTEM)  ──►  Voodoo
+                 │  forwards all 163 exports
+                 └─ on grBufferSwap: count frames, draw the overlay into the back buffer
+```
 
 ## Requirements
 
 - Windows 98 / 98 SE
-- A 3dfx Voodoo or Voodoo2 card (single or SLI) with the original 3dfx Glide 2.x driver installed
+- A 3dfx Voodoo or Voodoo2 (single or SLI) with the original 3dfx Glide 2.x driver installed
 - A game that uses Glide 2.x (`glide2x.dll`)
 
 ## Installation
 
-1. Download the release zip and **verify it** (see below).
-2. Copy `glide2x.dll` and `glideovl.ini` into the **game's own folder**, next to the game's `.exe`.
-3. Edit `glideovl.ini` if you want to change the overlay.
+1. Download the release zip and **verify it** (see [below](#verifying-a-download)).
+2. Copy `glide2x.dll` and `glideovl.ini` into the **game's own folder**, next to the game's `.exe` (for some games that is a `System` subfolder, e.g. Unreal Gold).
+3. Start the game. The overlay appears in the top-left corner.
 
 > **Never replace the `glide2x.dll` in `C:\WINDOWS\SYSTEM`.** That is the real driver runtime, and the proxy needs it. Only ever place the proxy in the game folder.
 
+### Uninstallation
+
+Delete `glide2x.dll`, `glideovl.ini` and `glideovl.log` from the game folder. Nothing else is modified.
+
 ## Using it
 
-The overlay appears in the top-left corner when the game starts. **Alt+R** shows or hides it. It displays:
+| Key | Action |
+|-----|--------|
+| **Alt + R** | Show / hide the overlay (any Alt key; configurable) |
+
+When the overlay is hidden it draws nothing at all.
+
+What each line means:
 
 ```
-FPS 60.0
-FRAME 16.7 MAX 33.4 MS      average frame time and worst frame of the last half second
+FPS 60.0                    frames per second, updated every half second
+FRAME 16.7 MAX 33.4 MS      average frame time and the worst frame of that half second
 GLIDE 2.56.0.459            version of the real glide2x.dll
-2X VOODOO2 12MB SLI         board, memory of ONE board, SLI on/off
-1024X768 60HZ
-TEX 3.0/8MB FB 3.0/4MB      texture memory used (estimate) / total, frame buffer used / total, per board
+2X VOODOO2 12MB SLI         board, memory of ONE board, SLI on/off ("2X" = two boards in SLI)
+1024X768 60HZ               resolution and refresh rate requested by the game
+TEX 3.0/8MB FB 3.0/4MB      texture memory used / total, frame buffer used / total (per board)
 RAM 45/128MB                system memory in use / total
 ```
 
-Everything is configurable in `glideovl.ini` (hotkey, which lines to show, text size, or `enabled=0` for a pure pass-through). When the game closes, `glideovl.log` gets a short session summary (average/min/max FPS, worst frame).
+Notes:
 
-Notes: with SLI, textures are duplicated on both boards, so the texture total is that of one board, while the frame buffer is split between them. Texture "used" is the highest texture address the game has written, because Glide 2.x does not report real usage.
+- **SLI:** textures are duplicated on both boards, so the texture total is that of one board (8 MB on a 12 MB Voodoo2). The frame buffer is split between the boards, so each one holds half of it.
+- **Texture "used" is an estimate:** the highest texture address the game has written, because Glide 2.x does not report real usage. **Frame buffer used is exact** (buffers × width × height × 2 bytes).
+- **Worst frame** shows stutter that the FPS average hides.
+- A short session summary (average / min / max FPS and worst frame) is written to `glideovl.log` when the game closes.
 
-## Uninstallation
+If something looks wrong, open `glideovl.log` (next to the DLL). A healthy start looks like this:
 
-Delete `glide2x.dll`, `glideovl.ini` and `glideovl.log` from the game folder. Nothing else is modified.
+```
+voodoo-osd proxy starting, version 0.1.0
+real glide2x: C:\WINDOWS\SYSTEM\glide2x.dll
+exports forwarded: 163
+exports missing: 0
+overlay: hooks installed
+```
+
+## Configuration (`glideovl.ini`)
+
+All keys are optional. The file is read once, when the game starts.
+
+| Section / key | Default | Meaning |
+|---------------|---------|---------|
+| `[general] log` | `1` | Write `glideovl.log` (never larger than 32 KiB) |
+| `[general] real_dll` | *(system dir)* | Absolute path to the real `glide2x.dll`. Validated: `X:\…\*.dll`, no `..` |
+| `[overlay] enabled` | `1` | `0` = pure pass-through, nothing is hooked or drawn |
+| `[overlay] size` | `0` | Text size in percent of the 5×7 font, 100–400; `0` = automatic (100). 100 and 200 are the crisp sizes |
+| `[overlay] start_visible` | `1` | `0` = start hidden (use the hotkey to show it) |
+| `[overlay] hotkey_key` | `R` | A letter, a digit, `F1`…`F12`, or `none` to disable the hotkey |
+| `[overlay] hotkey_alt` | `1` | `1` = either Alt key, `2` = left Alt only (Windows 9x may not tell them apart), `0` = the key alone |
+| `[overlay] fps` · `frametime` · `info` · `resolution` · `memory` · `ram` | `1` | Show or hide each group of lines |
 
 ## Verifying a download
 
@@ -68,17 +142,19 @@ A proxy DLL that is loaded by a game and forwards calls to another DLL is, by de
 
 | Game | Card(s) | Windows | Works? | Notes |
 |------|---------|---------|--------|-------|
-| _to be filled in_ | | | | |
+| Unreal Gold (Glide renderer) | 2× Voodoo2 12 MB, SLI | Windows 98 | ✅ Works | Tested at 800×600 and 1024×768, 75 Hz |
+| Quake II (Glide renderer) | 2× Voodoo2 12 MB, SLI | Windows 98 | ✅ Works | Tested at 800×600 and 1024×768, 75 Hz |
+| Need for Speed III: Hot Pursuit | 2× Voodoo2 12 MB, SLI | Windows 98 | ✅ Works | Tested at 800×600 and 1024×768, 60 Hz |
 
 Report results with the *Game compatibility* issue form.
 
 ## Building
 
-See [CONTRIBUTING.md](CONTRIBUTING.md). Releases are described in [docs/RELEASING.md](docs/RELEASING.md).
+See [CONTRIBUTING.md](CONTRIBUTING.md): Open Watcom 2.0 on Linux/WSL, `make CPU=6r all dist` (i686) or `CPU=5r` (i586), `make test` for the host-side unit tests. Releases are described in [docs/RELEASING.md](docs/RELEASING.md).
 
 ## Security
 
-See [SECURITY.md](SECURITY.md).
+The DLL lives inside the process of a game, so it is written defensively (bounded strings, validated configuration, absolute DLL paths, no network). CI runs CodeQL, `cppcheck`, an OpenSSF Scorecard analysis and linting of the workflows; every GitHub Action is pinned by commit SHA and kept up to date by Dependabot. To report a vulnerability, **do not open a public issue**: see [SECURITY.md](SECURITY.md).
 
 ## License
 
@@ -88,8 +164,9 @@ See [SECURITY.md](SECURITY.md).
 
 ## Resumen en español
 
-`voodoo-osd` es un `glide2x.dll` proxy para Windows 98 que muestra un overlay con FPS, tiempo de frame, carga de CPU y fill rate en juegos con Glide 2.x y tarjetas Voodoo/Voodoo2. **Estado: en desarrollo, todavía sin código ni releases.**
+`voodoo-osd` es un `glide2x.dll` proxy para Windows 98 que muestra un overlay con FPS, tiempo de frame, versión de Glide, tarjeta (Voodoo/Voodoo2, memoria y SLI), resolución, memoria de texturas y de framebuffer, y RAM, en juegos con Glide 2.x. **Estado: en desarrollo, todavía sin release publicada.**
 
-- **Instalación:** copia `glide2x.dll` y `glideovl.ini` a la carpeta del juego. **Nunca** sustituyas la `glide2x.dll` de `C:\WINDOWS\SYSTEM`.
+- **Instalación:** copia `glide2x.dll` y `glideovl.ini` a la carpeta del juego, junto al `.exe`. **Nunca** sustituyas la `glide2x.dll` de `C:\WINDOWS\SYSTEM`.
+- **Uso:** **Alt + R** muestra u oculta el overlay. Todo se configura en `glideovl.ini` (qué líneas, tamaño del texto, la tecla, o `enabled=0` para desactivarlo).
 - **Desinstalación:** borra esos ficheros (y `glideovl.log`) de la carpeta del juego.
 - **Verificación:** `sha256sum -c SHA256SUMS` y `gh attestation verify <zip> --repo j0rd4nc0d3s/voodoo-osd`. Descarga solo desde la página de Releases: una DLL proxy puede dar falsos positivos en el antivirus, y la verificación es la forma de comprobar que el fichero es el legítimo.
