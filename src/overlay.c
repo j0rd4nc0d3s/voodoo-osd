@@ -370,7 +370,7 @@ static void draw_overlay(void)
         s.w = g.w;
         s.h = g.h;
         s.flip = info.origin == GR_ORIGIN_LOWER_LEFT;
-        s.pct = g.size != 0 ? g.size : (g.w >= 800 ? 150 : (g.w >= 640 ? 125 : 100));
+        s.pct = g.size != 0 ? g.size : 100;
         draw_all(&s);
     }
     g.unlock(GR_LFB_WRITE_ONLY, GR_BUFFER_BACKBUFFER);

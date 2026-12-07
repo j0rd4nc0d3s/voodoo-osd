@@ -89,7 +89,8 @@ jobs:
       - name: Build
         env:
           CPU: ${{ matrix.cpu }}
-        run: make CPU="$CPU" all dist
+          VERSION: ${{ needs.verify.outputs.version }}
+        run: make CPU="$CPU" VERSION="$VERSION" all dist
 
       - name: Package
         env:

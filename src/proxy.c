@@ -2,6 +2,10 @@
  * path and forwards every export to it (see the generated trampolines). */
 #include "vo.h"
 
+#ifndef VO_VERSION
+#define VO_VERSION "dev"
+#endif
+
 #define VO_INI_NAME "glideovl.ini"
 #define VO_LOG_NAME "glideovl.log"
 #define VO_REAL_NAME "\\glide2x.dll"
@@ -110,7 +114,7 @@ static BOOL attach(HINSTANCE self)
 
     if (GetPrivateProfileIntA("general", "log", 1, ini) != 0)
         vo_log_open(logp);
-    vo_log("voodoo-osd proxy starting");
+    vo_log_s("voodoo-osd proxy starting, version ", VO_VERSION);
 
     if (!resolve_real(ini, real, sizeof real))
         return FALSE;

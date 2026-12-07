@@ -5,10 +5,14 @@
 # Requires: WATCOM set, $(WATCOM)/binl64 in PATH, awk. Warnings are errors.
 
 CPU ?= 6r
+VERSION ?= dev
 ifeq ($(filter $(CPU),6r 5r),)
 $(error CPU must be 6r (i686) or 5r (i586), got '$(CPU)')
 endif
 ifneq ($(MAKECMDGOALS),test)
+ifneq ($(shell printf '%s' '$(VERSION)' | tr -d 'A-Za-z0-9.+-'),)
+$(error VERSION may only contain letters, digits and . + -)
+endif
 ifndef WATCOM
 $(error WATCOM is not set; see CONTRIBUTING.md)
 endif
@@ -22,7 +26,7 @@ HOSTCC ?= cc
 
 B := build/$(CPU)
 # -s no stack checks, -zl no default libs (no C runtime), -wx -we max warnings as errors
-CFLAGS := -zq -bt=nt -$(CPU) -ox -s -zl -wx -we -i=include -i=third_party/glide2x -i=$(WATCOM)/h -i=$(WATCOM)/h/nt
+CFLAGS := -zq -bt=nt -$(CPU) -ox -s -zl -wx -we '-dVO_VERSION="$(VERSION)"' -i=include -i=third_party/glide2x -i=$(WATCOM)/h -i=$(WATCOM)/h/nt
 SRCS := proxy log str path font overlay
 OBJS := $(SRCS:%=$(B)/%.obj) $(B)/exports_gen.obj $(B)/stubs.obj
 
