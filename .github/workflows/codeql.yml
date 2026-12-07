@@ -30,7 +30,7 @@ jobs:
       - name: Detect sources
         id: src
         run: |
-          if find src -type f \( -name '*.c' -o -name '*.h' \) 2>/dev/null | grep -q .; then
+          if [ -n "$(find src -type f \( -name '*.c' -o -name '*.h' \) -print -quit 2>/dev/null)" ]; then
             echo "present=true" >> "$GITHUB_OUTPUT"
           else
             echo "present=false" >> "$GITHUB_OUTPUT"

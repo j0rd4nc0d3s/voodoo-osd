@@ -9,7 +9,7 @@ Project rules for AI-assisted sessions. They apply equally to human contributors
 ## Architecture
 
 - The game loads our `glide2x.dll` instead of the real one.
-- On load, the proxy loads the **real** `glide2x.dll` and forwards every exported Glide 2.x function to it (the export list must match the real DLL; see `ref/exports.txt`).
+- On load, the proxy loads the **real** `glide2x.dll` and forwards every exported Glide 2.x function to it (the export list `src/exports.lst` must match the real DLL; CI checks it, and `ref/exports.txt` is a local copy).
 - Overlay drawing and statistics happen in `grBufferSwap`, just before forwarding the swap.
 - Configuration comes from `glideovl.ini` next to the DLL; diagnostics go to `glideovl.log` next to the DLL.
 
@@ -26,7 +26,7 @@ Glide headers are not in the repo: `tools/fetch-glide-headers.sh` downloads them
 ## Planned layout
 
 ```
-src/            C sources
+src/            C sources and exports.lst (generated trampolines come from it)
 include/        project headers
 tools/          scripts (fetch headers, export comparison, ...)
 docs/           project docs (RELEASING.md)

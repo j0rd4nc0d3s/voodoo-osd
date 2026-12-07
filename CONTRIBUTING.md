@@ -6,7 +6,7 @@ Thanks for your interest! By participating you agree to the [Code of Conduct](CO
 
 The DLL is built with **Open Watcom 2.0** from Linux or WSL (cross-compiling to Win32).
 
-1. Install Open Watcom 2.0 and set `WATCOM` and `PATH` as the toolchain expects (`$WATCOM/binl64` on 64-bit Linux). CI uses the pinned installer in `.github/actions/setup-toolchain`, which you can mirror locally.
+1. Install Open Watcom 2.0 and set `WATCOM` and `PATH` (`$WATCOM/binl64` on 64-bit Linux). You also need `make` and `awk`. CI uses the pinned installer in `.github/actions/setup-toolchain`, which you can mirror locally.
 2. Fetch the Glide 2.x headers (not stored in the repo): `tools/fetch-glide-headers.sh`
 3. Build:
 
