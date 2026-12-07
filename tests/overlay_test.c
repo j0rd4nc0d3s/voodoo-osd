@@ -248,6 +248,22 @@ static void restart(const char *renderer, const char *miss1, const char *miss2)
     vo_overlay_init("x.ini", "x.dll");
 }
 
+static void test_f32(void)
+{
+    FxU32 v, bad = 0;
+
+    for (v = 0; v < 0x1000000UL; v += v < 70000 ? 1 : 997) {
+        float f = (float)v;
+        FxU32 bits;
+
+        memcpy(&bits, &f, sizeof bits);
+        if (vo_f32(v) != bits)
+            bad++;
+    }
+    CHECK(bad == 0);
+    CHECK(vo_f32(0xFFFFFF) == 0x4B7FFFFF && vo_f32(0x1000000UL) == 0);
+}
+
 static void test_style(void)
 {
     char one[1][LINE_CHARS] = { "I" };
@@ -476,6 +492,7 @@ int main(void)
     CHECK(count("ab ") == 0);
     test_ab();
     test_ab_text();
+    test_f32();
     test_style();
     test_renderers();
     printf(failed ? "%d FAILED\n" : "all overlay tests passed\n", failed);

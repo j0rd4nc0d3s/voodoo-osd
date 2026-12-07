@@ -57,6 +57,9 @@ int vo_lfb_init(void);          /* 1 = the real DLL has what is needed */
 int vo_lfb_draw(const vo_scene *s, FxU32 w, FxU32 h);  /* 0 = could not lock */
 
 /* Glide backend: untextured triangles with iterated color. */
+/* Bit pattern of (float)v for v < 2^24, without the FPU. */
+FxU32 vo_f32(FxU32 v);
+
 int vo_glide_init(void);        /* 1 = the real DLL has what is needed */
 void vo_glide_draw(const vo_scene *s, FxU32 w, FxU32 h);
 
