@@ -160,6 +160,19 @@ static void tex_and_fb_ram(int *fb_mb, int *tex_mb)
     }
 }
 
+/* In SLI each board renders alternate scan lines, so it holds only half of the buffers. */
+static unsigned long fb_used_per_board(void)
+{
+    int b = g.board;
+    unsigned long used = g.fb_used;
+
+    if (g.have_hw && b >= 0 && b < g.hw.num_sst && b < MAX_NUM_SST &&
+        (g.hw.SSTs[b].type == GR_SSTTYPE_VOODOO || g.hw.SSTs[b].type == GR_SSTTYPE_Voodoo2) &&
+        g.hw.SSTs[b].sstBoard.VoodooConfig.sliDetect)
+        used = (used + 1UL) / 2UL;
+    return used;
+}
+
 static void add_line(const char *s)
 {
     if (g.nlines < MAX_LINES)
@@ -244,7 +257,7 @@ static void build_lines(void)
         vo_strlcat(t, sizeof t, "MB");
         if (g.fb_used > 0 || fb > 0) {
             vo_strlcat(t, sizeof t, " FB ");
-            cat_fixed1(t, sizeof t, bytes_to_tenths_mb(g.fb_used));
+            cat_fixed1(t, sizeof t, bytes_to_tenths_mb(fb_used_per_board()));
             if (fb > 0) {
                 vo_strlcat(t, sizeof t, "/");
                 cat_u(t, sizeof t, (unsigned long)fb);

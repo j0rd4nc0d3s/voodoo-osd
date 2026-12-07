@@ -144,7 +144,7 @@ int main(void)
     CHECK(strcmp(g.line[2], "GLIDE 2.56.0.459") == 0);
     CHECK(strcmp(g.line[3], "VOODOO2 12MB SLI ON") == 0);
     CHECK(strcmp(g.line[4], "320X200 60HZ") == 0);
-    CHECK(strcmp(g.line[5], "TEX 3.0/8MB FB 0.4/4MB") == 0);
+    CHECK(strcmp(g.line[5], "TEX 3.0/8MB FB 0.2/4MB") == 0);
     CHECK(strcmp(g.line[6], "RAM 45/128MB") == 0);
     CHECK(locks == unlocks && locks == 11);   /* text appears after the first 500 ms */
     CHECK(real_swaps == 63);
@@ -166,6 +166,14 @@ int main(void)
         }
     }
     g.size = 0;
+
+    /* without SLI the single board holds all the buffers */
+    g.hw.SSTs[0].sstBoard.VoodooConfig.sliDetect = 0;
+    build_lines();
+    CHECK(strcmp(g.line[3], "VOODOO2 12MB SLI OFF") == 0);
+    CHECK(strcmp(g.line[5], "TEX 3.0/8MB FB 0.4/4MB") == 0);
+    g.hw.SSTs[0].sstBoard.VoodooConfig.sliDetect = 1;
+    build_lines();
 
     /* lower-left origin must still draw in the visual top-left */
     origin = GR_ORIGIN_LOWER_LEFT;
