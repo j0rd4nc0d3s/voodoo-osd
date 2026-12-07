@@ -4,3 +4,4 @@
 *.def text eol=crlf
 *.dll binary
 *.zip binary
+*.bmp binary

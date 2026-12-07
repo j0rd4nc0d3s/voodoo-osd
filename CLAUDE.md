@@ -28,6 +28,7 @@ Glide headers are not in the repo: `tools/fetch-glide-headers.sh` downloads them
 ```
 src/            C sources and exports.lst (generated trampolines come from it)
 include/        project headers
+selftest/       fake glide2x.dll + test game, run by tools/selftest.sh under Wine
 tools/          scripts (fetch headers, export comparison, ...)
 docs/           project docs (RELEASING.md)
 third_party/    downloaded headers (git-ignored)
