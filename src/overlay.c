@@ -1,15 +1,12 @@
 /* voodoo-osd - on-screen stats. Hooks a handful of Glide 2.x exports:
- *   grBufferSwap          count frames, draw the text into the back buffer (LFB)
+ *   grBufferSwap          count frames, draw the text into the back buffer
  *   grSstQueryHardware    remember board type, RAM and SLI flag reported to the game
  *   grSstSelect           remember which board is in use
  *   grSstWinOpen/Close    window state and screen size
  *   grTexDownload*        track the highest texture address written per TMU
  * A/B mode (Shift+1) switches between drawing and only measuring; see "A/B" below.
  * If a needed function is missing or the INI disables it, nothing is hooked. */
-#include "vo.h"
-#include <glide.h>
-
-extern const unsigned char vo_font5x7[64][5];
+#include "vo_draw.h"
 
 typedef void   (FX_CALL *fn_swap)(int);
 typedef FxBool (FX_CALL *fn_query)(GrHwConfiguration *);
@@ -22,16 +19,15 @@ typedef void   (FX_CALL *fn_dllevel)(GrChipID_t, FxU32, GrLOD_t, GrLOD_t,
                                      GrAspectRatio_t, GrTextureFormat_t, FxU32, void *);
 typedef FxU32  (FX_CALL *fn_memreq)(FxU32, GrTexInfo *);
 typedef FxU32  (FX_CALL *fn_calc)(GrLOD_t, GrLOD_t, GrAspectRatio_t, GrTextureFormat_t);
-typedef FxBool (FX_CALL *fn_lock)(GrLock_t, GrBuffer_t, GrLfbWriteMode_t,
-                                  GrOriginLocation_t, FxBool, GrLfbInfo_t *);
-typedef FxBool (FX_CALL *fn_unlock)(GrLock_t, GrBuffer_t);
 typedef FxU32  (FX_CALL *fn_dim)(void);
 
 #define MAX_LINES 8
-#define LINE_CHARS 40
+#define LINE_CHARS VO_LINE_CHARS
 #define UPDATE_MS 500UL
 #define MAX_LOCK_FAILURES 3
 #define PAUSE_10 10000UL       /* A/B ignores gaps of 1 s or more (level loads, Alt+Tab) */
+
+enum { R_AUTO, R_GLIDE, R_LFB };
 
 enum { AB_OFF = -1, AB_MEASURE = 0, AB_DRAWN = 1 };  /* what a frame did */
 
@@ -49,11 +45,11 @@ static struct {
     fn_dllevel dllevel;
     fn_memreq memreq;
     fn_calc calc;
-    fn_lock lock;
-    fn_unlock unlock;
     fn_dim width;
     fn_dim height;
 
+    int renderer;              /* R_GLIDE or R_LFB once initialised */
+    vo_scene scene;            /* rebuilt with the text, drawn every frame */
     int size;                  /* text size in percent of 5x7 pixels; 0 = auto */
     int show_fps, show_frame, show_info, show_res, show_mem, show_ram;
 
@@ -206,6 +202,12 @@ static int refresh_to_hz(GrScreenRefresh_t r)
     return (r >= 0 && r < 9) ? hz[r] : 0;
 }
 
+static void build_scene(void)
+{
+    vo_scene_build(&g.scene, g.line, g.nlines, 2, 2, g.size != 0 ? g.size : 100,
+                   (int)g.w, (int)g.h);
+}
+
 static void build_lines(void)
 {
     int b = g.board;
@@ -296,104 +298,21 @@ static void build_lines(void)
         vo_strlcat(t, sizeof t, "MB");
         add_line(t);
     }
+    build_scene();
 }
 
-/* ---- drawing (RGB565 into the locked back buffer) ---- */
-
-typedef struct {
-    char *base;
-    FxU32 stride;
-    FxU32 w, h;
-    int flip;      /* origin is lower left */
-    int pct;       /* text size in percent */
-} surface_t;
-
-static void put_px(const surface_t *s, FxU32 x, FxU32 y, unsigned short c)
-{
-    FxU32 row;
-
-    if (x >= s->w || y >= s->h)
-        return;
-    row = s->flip ? s->h - 1 - y : y;
-    *(unsigned short *)(s->base + row * s->stride + x * 2) = c;
-}
-
-static void fill(const surface_t *s, int xa, int xb, int ya, int yb, unsigned short c)
-{
-    int x, y;
-
-    for (y = ya; y < yb; y++)
-        for (x = xa; x < xb; x++)
-            put_px(s, (FxU32)x, (FxU32)y, c);
-}
-
-/* Glyph pixel (col,row) covers [col*pct/100, (col+1)*pct/100) screen pixels, so any
- * size >= 100% works (nearest neighbour) and spacing stays even. */
-static void draw_string(const surface_t *s, int x0, int y0, const char *str,
-                        unsigned short color)
-{
-    int ci, col, row;
-
-    for (ci = 0; str[ci] != '\0'; ci++) {
-        unsigned char ch = (unsigned char)str[ci];
-        const unsigned char *gl;
-
-        if (ch >= 'a' && ch <= 'z')
-            ch = (unsigned char)(ch - 'a' + 'A');
-        if (ch < 0x20 || ch > 0x5F)
-            ch = '?';
-        gl = vo_font5x7[ch - 0x20];
-        for (col = 0; col < 5; col++) {
-            int xa = x0 + (ci * 6 + col) * s->pct / 100;
-            int xb = x0 + (ci * 6 + col + 1) * s->pct / 100;
-
-            for (row = 0; row < 7; row++) {
-                if (((gl[col] >> row) & 1) == 0)
-                    continue;
-                fill(s, xa, xb, y0 + row * s->pct / 100, y0 + (row + 1) * s->pct / 100,
-                     color);
-            }
-        }
-    }
-}
-
-static void draw_all(const surface_t *s)
-{
-    int pass, i;
-
-    for (pass = 0; pass < 2; pass++) {
-        int off = pass == 0 ? 1 : 0;
-
-        for (i = 0; i < g.nlines; i++)
-            draw_string(s, 2 + off, 2 + off + i * 9 * s->pct / 100, g.line[i],
-                        pass == 0 ? (unsigned short)0x0000 : (unsigned short)0xFFFF);
-    }
-}
+/* ---- drawing ---- */
 
 static void draw_overlay(void)
 {
-    GrLfbInfo_t info;
-    surface_t s;
-
-    if (g.nlines == 0 || g.w == 0 || g.h == 0 || g.lock_failures >= MAX_LOCK_FAILURES)
+    if (g.nlines == 0 || g.w == 0 || g.h == 0)
         return;
-    info.size = sizeof info;
-    if (!g.lock(GR_LFB_WRITE_ONLY | GR_LFB_IDLE, GR_BUFFER_BACKBUFFER,
-                GR_LFBWRITEMODE_565, GR_ORIGIN_ANY, FXFALSE, &info)) {
+    if (g.renderer == R_GLIDE) {
+        vo_glide_draw(&g.scene, g.w, g.h);
+    } else if (!vo_lfb_draw(&g.scene, g.w, g.h)) {
         if (++g.lock_failures >= MAX_LOCK_FAILURES)
             vo_log("overlay disabled: cannot lock the back buffer");
-        return;
     }
-    if (info.lfbPtr != NULL && info.writeMode == GR_LFBWRITEMODE_565) {
-        s.base = (char *)info.lfbPtr;
-        s.stride = info.strideInBytes;
-        s.w = g.w;
-        s.h = g.h;
-        s.flip = info.origin == GR_ORIGIN_LOWER_LEFT;
-        s.pct = g.size != 0 ? g.size : 100;
-        draw_all(&s);
-    }
-    g.unlock(GR_LFB_WRITE_ONLY, GR_BUFFER_BACKBUFFER);
 }
 
 /* ---- A/B: what does drawing cost? ----
@@ -835,6 +754,35 @@ static void read_hotkey(const char *ini, const char *key_name, const char *alt_n
     }
 }
 
+/* [overlay] renderer = auto | glide | lfb */
+static int read_renderer(const char *ini)
+{
+    char t[8];
+    DWORD n = GetPrivateProfileStringA("overlay", "renderer", "auto", t, sizeof t, ini);
+
+    if (n < sizeof t - 1) {
+        if (n == 4 && vo_ends_with_nocase(t, "auto"))
+            return R_AUTO;
+        if (n == 5 && vo_ends_with_nocase(t, "glide"))
+            return R_GLIDE;
+        if (n == 3 && vo_ends_with_nocase(t, "lfb"))
+            return R_LFB;
+    }
+    vo_log("overlay: invalid renderer, using auto");
+    return R_AUTO;
+}
+
+/* The renderer that will be used, or R_AUTO when none works. */
+static int init_renderer(int wanted)
+{
+    if (wanted != R_LFB) {
+        if (vo_glide_init())
+            return R_GLIDE;
+        vo_log("overlay: the Glide renderer cannot start, trying the LFB one");
+    }
+    return vo_lfb_init() ? R_LFB : R_AUTO;
+}
+
 void vo_overlay_init(const char *ini, const char *real_dll_path)
 {
     UINT v;
@@ -885,18 +833,23 @@ void vo_overlay_init(const char *ini, const char *real_dll_path)
     g.dllevel = (fn_dllevel)vo_real_proc("_grTexDownloadMipMapLevel@32");
     g.memreq = (fn_memreq)vo_real_proc("_grTexTextureMemRequired@8");
     g.calc = (fn_calc)vo_real_proc("_grTexCalcMemRequired@16");
-    g.lock = (fn_lock)vo_real_proc("_grLfbLock@24");
-    g.unlock = (fn_unlock)vo_real_proc("_grLfbUnlock@8");
     g.width = (fn_dim)vo_real_proc("_grSstScreenWidth@0");
     g.height = (fn_dim)vo_real_proc("_grSstScreenHeight@0");
 
-    if (g.swap == NULL || g.lock == NULL || g.unlock == NULL ||
+    if (g.swap == NULL ||
         g.winopen == NULL || g.winclose == NULL || g.query == NULL ||
         g.select == NULL || g.dlmip == NULL || g.dllevel == NULL ||
         g.memreq == NULL || g.calc == NULL || g.width == NULL || g.height == NULL) {
         vo_log("overlay: the real glide2x.dll lacks a needed export; pass-through only");
         return;
     }
+    g.renderer = init_renderer(read_renderer(ini));
+    if (g.renderer == R_AUTO) {
+        vo_log("overlay: no usable renderer; pass-through only");
+        g.swap = NULL;
+        return;
+    }
+    vo_log_s("overlay: renderer ", g.renderer == R_GLIDE ? "glide" : "lfb");
     read_version(real_dll_path);
     vo_log_s("overlay: real Glide version ", g.version);
 

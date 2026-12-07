@@ -27,7 +27,7 @@ HOSTCC ?= cc
 B := build/$(CPU)
 # -s no stack checks, -zl no default libs (no C runtime), -wx -we max warnings as errors
 CFLAGS := -zq -bt=nt -$(CPU) -ox -s -zl -wx -we '-dVO_VERSION="$(VERSION)"' -i=include -i=third_party/glide2x -i=$(WATCOM)/h -i=$(WATCOM)/h/nt
-SRCS := proxy log str path font overlay
+SRCS := proxy log str path font scene render_glide render_lfb overlay
 OBJS := $(SRCS:%=$(B)/%.obj) $(B)/exports_gen.obj $(B)/stubs.obj
 
 .PHONY: all dist clean test
@@ -39,7 +39,7 @@ all: $(B)/glide2x.dll
 $(B):
 	mkdir -p $(B)
 
-$(B)/%.obj: src/%.c include/vo.h third_party/glide2x/glide.h | $(B)
+$(B)/%.obj: src/%.c include/vo.h include/vo_draw.h third_party/glide2x/glide.h | $(B)
 	$(CC) $(CFLAGS) -fo=$@ $<
 
 $(B)/exports_gen.c: src/exports.lst tools/gen-exports.awk | $(B)
@@ -76,7 +76,7 @@ dist: all
 # Host-side unit tests of the overlay logic (fake Glide, no Windows needed).
 test: third_party/glide2x/glide.h
 	mkdir -p build/test
-	$(HOSTCC) -std=gnu99 -Wall -Wextra -Werror -g -fsanitize=address,undefined -Itests/stubs -Iinclude -Ithird_party/glide2x tests/overlay_test.c src/str.c src/font.c -o build/test/overlay_test
+	$(HOSTCC) -std=gnu99 -Wall -Wextra -Werror -g -fsanitize=address,undefined -Itests/stubs -Iinclude -Ithird_party/glide2x tests/overlay_test.c src/str.c src/font.c src/scene.c src/render_glide.c src/render_lfb.c -o build/test/overlay_test
 	build/test/overlay_test
 
 clean:

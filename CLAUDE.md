@@ -11,6 +11,8 @@ Project rules for AI-assisted sessions. They apply equally to human contributors
 - The game loads our `glide2x.dll` instead of the real one.
 - On load, the proxy loads the **real** `glide2x.dll` and forwards every exported Glide 2.x function to it (the export list `src/exports.lst` must match the real DLL; CI checks it, and `ref/exports.txt` is a local copy).
 - Overlay drawing and statistics happen in `grBufferSwap`, just before forwarding the swap.
+- Two renderers share one list of rectangles (`src/scene.c`): `render_glide.c` (default, untextured triangles between `grGlideGetState`/`grGlideSetState`) and `render_lfb.c`.
+- **No FPU instructions in the proxy** (they would run on the game's control word and stack, and need runtime symbols). Floats that Glide requires (`GrVertex`) are built as bit patterns with integer code; `tools/selftest.sh` fails if `wdis` finds an x87 instruction. The self-test's fake DLL follows the same rule.
 - Configuration comes from `glideovl.ini` next to the DLL; diagnostics go to `glideovl.log` next to the DLL.
 
 ## Build

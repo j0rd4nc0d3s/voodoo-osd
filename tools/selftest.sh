@@ -49,6 +49,16 @@ wlink system nt option quiet, nodefaultlibs, start="'_start@0'" \
     file "$out/fakegame.obj" name "$out/fakegame.exe"
 tools/check-exports.sh "$out/fakeglide.dll" src/exports.lst
 
+# The proxy must not use the FPU: it would be the game's (control word, stack).
+tab=$(printf '\t')
+for obj in build/6r/*.obj; do
+    # wdis puts a tab between the bytes of an instruction and its mnemonic
+    if wdis "$obj" | grep -Eq "^[0-9A-F]{4} +[0-9A-F ]+$tab+f[a-z0-9]+($tab|\$)"; then
+        echo "error: x87 instructions in $obj" >&2
+        exit 1
+    fi
+done
+
 tmp=$(mktemp -d)
 cleanup() {
     wineserver -k 2>/dev/null || true
@@ -123,19 +133,50 @@ fixed='fps=0\r\nframetime=0\r\nram=0\r\n'
 # 80 frames x 10 ms: longer than the 500 ms the overlay needs to show its first text.
 timing="SELFTEST_FRAMES=80 FAKEGLIDE_SWAP_US=10000"
 
-for sli in 0 1; do
-    # shellcheck disable=SC2086
-    run_game "overlay-sli$sli" "$fixed" $timing "FAKEGLIDE_SLI=$sli"
-    healthy_start
-    log_has "overlay: real Glide version 2.99.0.1"
-    log_has "overlay: hooks installed"
-    forwarded 80
-    stat_gt0 lock
-    stat_is unlock "$(stat_of lock)"
+# drawn_with <glide|lfb>: the log and the counters say which renderer did the work.
+drawn_with() {
+    log_has "overlay: renderer $1"
+    stat_is bad_triangles 0
+    if [ "$1" = glide ]; then
+        stat_gt0 triangles
+        stat_is lock 0
+        # the game asks for the state twice per frame and never sets it
+        g=$(stat_of getstate)
+        n=$(stat_of swap)
+        stat_is setstate "$((${g:-0} - 2 * ${n:-0}))"
+        v=$(stat_of max_triangles_per_frame)
+        [ "${v:-99999}" -le 4096 ] || fail "$v triangles in one frame, the limit is 4096"
+    else
+        stat_gt0 lock
+        stat_is unlock "$(stat_of lock)"
+        stat_is triangles 0
+        stat_is setstate 0
+    fi
     stat_gt0 pixels_in_corner
     stat_is pixels_elsewhere 0
-    same_image "overlay-sli$sli.bmp"
+}
+
+# Both renderers and both origins must produce the very same picture.
+for renderer in glide lfb; do
+    for origin in 0 1 2; do
+        for sli in 0 1; do
+            # shellcheck disable=SC2086
+            run_game "$renderer-sli$sli-origin$origin" "${fixed}renderer=$renderer\r\n" \
+                $timing "FAKEGLIDE_SLI=$sli" "SELFTEST_ORIGIN=$origin"
+            healthy_start
+            log_has "overlay: real Glide version 2.99.0.1"
+            log_has "overlay: hooks installed"
+            forwarded 80
+            drawn_with "$renderer"
+            same_image "overlay-sli$sli.bmp"
+        done
+    done
 done
+
+# auto (the default) is glide
+# shellcheck disable=SC2086
+run_game renderer-default "$fixed" $timing
+drawn_with glide
 
 # shellcheck disable=SC2086
 run_game all-lines "" $timing
@@ -156,6 +197,7 @@ stat_is pixels_elsewhere 0
 # A/B: swap = 10 ms, every overlay lock = 3 ms more, so the cost must come out near
 # 3 ms/frame. The bounds are wide because CI machines are noisy.
 ab="SELFTEST_FRAMES=300 FAKEGLIDE_SWAP_US=10000 FAKEGLIDE_LOCK_US=3000"
+ab_ini="${fixed}renderer=lfb\r\n"
 cost_between() {
     v=$(tr -d '\r' < "$dir/glideovl.log" | sed -n 's/^ab overlay cost: +\([0-9.]*\) ms.*/\1/p')
     awk -v v="${v:-0}" -v lo="$1" -v hi="$2" 'BEGIN { exit !(v >= lo && v <= hi) }' ||
@@ -164,7 +206,7 @@ cost_between() {
 
 # one toggle: ends in measure-only mode, with nothing on screen
 # shellcheck disable=SC2086
-run_game ab-off "$fixed" $ab SELFTEST_AB1=150
+run_game ab-off "$ab_ini" $ab SELFTEST_AB1=150
 forwarded 300
 log_has "ab segment 1 (overlay): "
 log_has "ab segment 2 (measure only): "
@@ -177,7 +219,7 @@ v=$(stat_of lock)
 
 # two toggles: back to drawing
 # shellcheck disable=SC2086
-run_game ab-on-again "$fixed" $ab SELFTEST_AB1=120 SELFTEST_AB2=210
+run_game ab-on-again "$ab_ini" $ab SELFTEST_AB1=120 SELFTEST_AB2=210
 log_has "ab segment 3 (overlay): "
 cost_between 2.0 6.0
 same_image "overlay-sli0.bmp"

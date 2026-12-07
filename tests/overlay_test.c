@@ -31,8 +31,9 @@ SHORT GetAsyncKeyState(int vk) { return keys[vk & 255] ? (SHORT)0x8000 : 0; }
 BOOL QueryPerformanceFrequency(LARGE_INTEGER *f) { f->QuadPart = 1193182; return 1; }
 BOOL QueryPerformanceCounter(LARGE_INTEGER *c) { c->QuadPart = (long long)fake_tick * 1193; return 1; }
 void GlobalMemoryStatus(MEMORYSTATUS *m) { m->dwTotalPhys = 128u << 20; m->dwAvailPhys = 83u << 20; }
+static const char *ini_renderer = "lfb";
 DWORD GetPrivateProfileStringA(const char *s, const char *k, const char *d, char *o, DWORD n, const char *f)
-{ (void)s; (void)k; (void)f; strncpy(o, d, n - 1); o[n - 1] = 0; return (DWORD)strlen(o); }
+{ (void)s; (void)f; if (!strcmp(k, "renderer")) d = ini_renderer; strncpy(o, d, n - 1); o[n - 1] = 0; return (DWORD)strlen(o); }
 
 /* ---- fake "real" Glide ---- */
 #define W 320
@@ -68,7 +69,27 @@ static FxBool FX_CALL f_unlock(GrLock_t t, GrBuffer_t b) { (void)t; (void)b; unl
 static FxU32 FX_CALL f_w(void) { return W; }
 static FxU32 FX_CALL f_h(void) { return H; }
 
+/* Glide renderer: only count what it does; the pixels are checked by the self-test. */
+static int state_gets, state_sets, tris, tris_outside_state;
+static void FX_CALL f_getstate(GrState *s) { (void)s; state_gets++; }
+static void FX_CALL f_setstate(const GrState *s) { (void)s; state_sets++; }
+static void FX_CALL f_tri(const void *a, const void *b, const void *c)
+{ (void)a; (void)b; (void)c; tris++; if (state_gets != state_sets + 1) tris_outside_state++; }
+static void FX_CALL f_any1(FxI32 a) { (void)a; }
+static void FX_CALL f_any2(FxI32 a, FxI32 b) { (void)a; (void)b; }
+static void FX_CALL f_any4(FxU32 a, FxU32 b, FxU32 c, FxU32 d) { (void)a; (void)b; (void)c; (void)d; }
+static void FX_CALL f_any5(GrCombineFunction_t a, GrCombineFactor_t b, GrCombineLocal_t c,
+    GrCombineOther_t d, FxBool e) { (void)a; (void)b; (void)c; (void)d; (void)e; }
+static const char *missing1, *missing2;
+
 static struct { const char *name; void *fn; } reals[] = {
+    {"_grGlideGetState@4", f_getstate}, {"_grGlideSetState@4", f_setstate},
+    {"_grDrawTriangle@12", f_tri}, {"_grColorCombine@20", f_any5}, {"_grAlphaCombine@20", f_any5},
+    {"_grAlphaBlendFunction@16", f_any4}, {"_grColorMask@8", f_any2},
+    {"_grDepthBufferMode@4", f_any1}, {"_grDepthMask@4", f_any1}, {"_grAlphaTestFunction@4", f_any1},
+    {"_grFogMode@4", f_any1}, {"_grChromakeyMode@4", f_any1}, {"_grRenderBuffer@4", f_any1},
+    {"_grCullMode@4", f_any1}, {"_grAlphaControlsITRGBLighting@4", f_any1},
+    {"_grSstOrigin@4", f_any1}, {"_grClipWindow@16", f_any4},
     {"_grBufferSwap@4", f_swap}, {"_grSstQueryHardware@4", f_query}, {"_grSstSelect@4", f_select},
     {"_grSstWinOpen@28", f_winopen}, {"_grSstWinClose@0", f_winclose},
     {"_grTexDownloadMipMap@16", f_dlmip}, {"_grTexDownloadMipMapLevel@32", f_dllevel},
@@ -79,7 +100,12 @@ static struct { const char *name; void *fn; } reals[] = {
 static struct { const char *name; void *fn; } hooks[16];
 static int nhooks;
 void *vo_real_proc(const char *n)
-{ int i; for (i = 0; reals[i].name; i++) if (!strcmp(reals[i].name, n)) return reals[i].fn; return NULL; }
+{
+    int i;
+    if ((missing1 && !strcmp(missing1, n)) || (missing2 && !strcmp(missing2, n))) return NULL;
+    for (i = 0; reals[i].name; i++) if (!strcmp(reals[i].name, n)) return reals[i].fn;
+    return NULL;
+}
 int vo_install(const char *n, void *h) { hooks[nhooks].name = n; hooks[nhooks++].fn = h; return 1; }
 static void *hook(const char *n)
 { int i; for (i = 0; i < nhooks; i++) if (!strcmp(hooks[i].name, n)) return hooks[i].fn; return NULL; }
@@ -204,6 +230,66 @@ static void test_ab_text(void)          /* exact numbers, independent of the hoo
     g.ab_tot[0].frames = 1000; g.ab_tot[0].ms = 8000;
     ab_compare();
     CHECK(strstr(logbuf, "ab overlay cost: -0.01 ms/frame (-0.1% frame time)") != NULL);
+}
+
+/* Restarts the overlay with another renderer setting / real DLL. */
+static void restart(const char *renderer, const char *miss1, const char *miss2)
+{
+    ini_renderer = renderer;
+    missing1 = miss1;
+    missing2 = miss2;
+    nhooks = 0;
+    logbuf[0] = '\0';
+    memset(&g, 0, sizeof g);
+    vo_overlay_init("x.ini", "x.dll");
+}
+
+static void test_renderers(void)
+{
+    static const char *const bad[] = { "", "gl", "xlfb", "glide-and-more" };
+    char full[MAX_LINES][LINE_CHARS];
+    static vo_scene sc;
+    int i, l;
+    /* the longest lines the overlay can really build */
+    static const char *const worst[] = {
+        "FPS 9999.9", "FRAME 9999.9 MAX 9999.9 MS", "GLIDE 8888.8888.8888.888",
+        "2X VOODOO RUSH 88MB SLI OFF", "1600X1200 120HZ", "TEX 88.8/88MB FB 88.8/88MB",
+        "RAM 8888/8888MB" };
+
+    for (i = 0; i < (int)(sizeof bad / sizeof bad[0]); i++) {
+        restart(bad[i], NULL, NULL);
+        CHECK(g.renderer == R_GLIDE && count("invalid renderer") == 1);
+    }
+    restart("GLIDE", NULL, NULL);
+    CHECK(g.renderer == R_GLIDE && count("invalid") == 0);
+
+    restart("auto", NULL, NULL);
+    CHECK(g.renderer == R_GLIDE && nhooks == 7);
+    CHECK(((fn_winopen)hook("_grSstWinOpen@28"))(0, 0, 0, 0, 0, 2, 1) == 1);
+    l = locks;
+    run_frames(60, 10);
+    CHECK(tris > 0 && tris % 2 == 0 && locks == l);
+    CHECK(state_gets > 0 && state_gets == state_sets && tris_outside_state == 0);
+
+    restart("glide", "_grDrawTriangle@12", NULL);
+    CHECK(g.renderer == R_LFB && nhooks == 7);
+    CHECK(count("the Glide renderer cannot start") == 1 && count("overlay: renderer lfb") == 1);
+
+    restart("auto", "_grDrawTriangle@12", "_grLfbLock@24");
+    CHECK(nhooks == 0 && count("no usable renderer") == 1);
+    restart("lfb", "_grLfbUnlock@8", NULL);
+    CHECK(nhooks == 0);
+
+    memset(full, 0, sizeof full);
+    for (i = 0; i < (int)(sizeof worst / sizeof worst[0]); i++)
+        strncpy(full[i], worst[i], LINE_CHARS - 1);
+    vo_scene_build(&sc, full, 7, 2, 2, 100, 640, 480);
+    CHECK(sc.n > 100 && sc.n < VO_MAX_RECTS);
+    for (i = 0; i < MAX_LINES; i++)         /* an impossible screen full of '#' */
+        memset(full[i], '#', LINE_CHARS - 1);
+    vo_scene_build(&sc, full, MAX_LINES, 2, 2, 100, 640, 480);
+    CHECK(sc.n == VO_MAX_RECTS);
+    restart("lfb", NULL, NULL);
 }
 
 int main(void)
@@ -332,6 +418,7 @@ int main(void)
     CHECK(count("ab ") == 0);
     test_ab();
     test_ab_text();
+    test_renderers();
     printf(failed ? "%d FAILED\n" : "all overlay tests passed\n", failed);
     return failed != 0;
 }

@@ -1,7 +1,12 @@
 /* voodoo-osd self-test - a minimal Glide "game". Loads the glide2x.dll next to the
  * executable (the proxy), calls every stubbed export once, opens Glide, swaps
  * SELFTEST_FRAMES times and exits. At the frames SELFTEST_AB1 and SELFTEST_AB2
- * (0 = never) it presses Shift+1, held for KEY_FRAMES frames. Exit code 0 = everything was forwarded. */
+ * (0 = never) it presses Shift+1, held for KEY_FRAMES frames.
+ * Before drawing it leaves Glide in a state that is wrong for an overlay, and checks
+ * around every swap that the state comes back identical (exit code 9 if not).
+ * SELFTEST_ORIGIN: 1 = open with a lower left origin, 2 = switch to it with
+ * grSstOrigin after opening.
+ * Exit code 0 = everything was forwarded and the state was never changed. */
 #include "fakeutil.h"
 #include <glide.h>
 #define FK_WANT_NAMES
@@ -38,6 +43,31 @@ static void say(const char *a, const char *b)
     WriteFile(out, "\n", 1, &done, NULL);
 }
 
+typedef void (__stdcall *fn1)(FxU32);
+typedef void (__stdcall *fn2)(FxU32, FxU32);
+typedef void (__stdcall *fn4)(FxU32, FxU32, FxU32, FxU32);
+typedef void (__stdcall *fn5)(FxU32, FxU32, FxU32, FxU32, FxU32);
+
+static void *need(HMODULE dll, const char *name);
+
+/* Everything the overlay must override, set to something it cannot draw with. */
+static void hostile_state(HMODULE dll)
+{
+    ((fn5)need(dll, "_grColorCombine@20"))(3, 8, 1, 2, 1);
+    ((fn5)need(dll, "_grAlphaCombine@20"))(3, 8, 1, 2, 1);
+    ((fn4)need(dll, "_grAlphaBlendFunction@16"))(0, 0, 0, 0);
+    ((fn4)need(dll, "_grClipWindow@16"))(0, 0, 8, 8);
+    ((fn2)need(dll, "_grColorMask@8"))(0, 1);
+    ((fn1)need(dll, "_grDepthBufferMode@4"))(1);
+    ((fn1)need(dll, "_grDepthMask@4"))(1);
+    ((fn1)need(dll, "_grAlphaTestFunction@4"))(0);
+    ((fn1)need(dll, "_grFogMode@4"))(2);
+    ((fn1)need(dll, "_grChromakeyMode@4"))(1);
+    ((fn1)need(dll, "_grRenderBuffer@4"))(0);
+    ((fn1)need(dll, "_grCullMode@4"))(2);
+    ((fn1)need(dll, "_grAlphaControlsITRGBLighting@4"))(1);
+}
+
 static void *need(HMODULE dll, const char *name)
 {
     void *p = (void *)GetProcAddress(dll, name);
@@ -55,7 +85,9 @@ static int run(void)
     HMODULE dll;
     DWORD n;
     unsigned i;
-    unsigned long frames, f, ab1, ab2;
+    unsigned long frames, f, ab1, ab2, origin;
+    GrState before, after;
+    void (__stdcall *getstate)(GrState *);
     GrHwConfiguration hw;
     GrTexInfo ti;
     unsigned char *p;
@@ -105,15 +137,22 @@ static int run(void)
     *(void **)&dlmip = need(dll, "_grTexDownloadMipMap@16");
     *(void **)&dllevel = need(dll, "_grTexDownloadMipMapLevel@32");
 
+    *(void **)&getstate = need(dll, "_grGlideGetState@4");
+
     frames = env_num("SELFTEST_FRAMES", 100);
+    origin = env_num("SELFTEST_ORIGIN", 0);
     ab1 = env_num("SELFTEST_AB1", 0);
     ab2 = env_num("SELFTEST_AB2", 0);
     init();
     if (!query(&hw))
         return 6;
     select(0);
-    if (!winopen(0, GR_RESOLUTION_640x480, GR_REFRESH_60Hz, 0, 0, 2, 1))
+    if (!winopen(0, GR_RESOLUTION_640x480, GR_REFRESH_60Hz, 0,
+                 origin == 1 ? GR_ORIGIN_LOWER_LEFT : GR_ORIGIN_UPPER_LEFT, 2, 1))
         return 7;
+    if (origin == 2)
+        ((fn1)need(dll, "_grSstOrigin@4"))(GR_ORIGIN_LOWER_LEFT);
+    hostile_state(dll);
     p = (unsigned char *)&ti;
     for (i = 0; i < sizeof ti; i++)
         p[i] = 0;
@@ -125,7 +164,15 @@ static int run(void)
         if ((ab1 != 0 && f == ab1 + KEY_FRAMES) || (ab2 != 0 && f == ab2 + KEY_FRAMES))
             shift_1(0);
         clear(BG_COLOR, 0, 0);
+        getstate(&before);
         swap(0);
+        getstate(&after);
+        for (i = 0; i < sizeof before; i++) {
+            if (((unsigned char *)&before)[i] != ((unsigned char *)&after)[i]) {
+                say("fakegame: the swap changed the Glide state", "");
+                return 9;
+            }
+        }
     }
     winclose();
     shutdown();

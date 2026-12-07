@@ -1,0 +1,59 @@
+/* voodoo-osd - LFB renderer: writes RGB565 pixels into the locked back buffer.
+ * Locking waits for the card, which disturbs the frame rate being measured. */
+#include "vo_draw.h"
+
+static vo_fn_lock p_lock;
+static vo_fn_unlock p_unlock;
+
+int vo_lfb_init(void)
+{
+    p_lock = (vo_fn_lock)vo_real_proc("_grLfbLock@24");
+    p_unlock = (vo_fn_unlock)vo_real_proc("_grLfbUnlock@8");
+    return p_lock != NULL && p_unlock != NULL;
+}
+
+typedef struct {
+    char *base;
+    FxU32 stride;
+    int w, h;
+    int flip;      /* origin is lower left */
+} surface_t;
+
+static void fill(const surface_t *s, const vo_rect *r, int off, unsigned short c)
+{
+    int x, y;
+
+    for (y = r->y0 + off; y < r->y1 + off && y < s->h; y++) {
+        int row = s->flip ? s->h - 1 - y : y;
+        unsigned short *p = (unsigned short *)(s->base + (FxU32)row * s->stride);
+
+        for (x = r->x0 + off; x < r->x1 + off && x < s->w; x++)
+            p[x] = c;
+    }
+}
+
+int vo_lfb_draw(const vo_scene *scene, FxU32 w, FxU32 h)
+{
+    GrLfbInfo_t info;
+    surface_t s;
+
+    info.size = sizeof info;
+    if (!p_lock(GR_LFB_WRITE_ONLY | GR_LFB_IDLE, GR_BUFFER_BACKBUFFER,
+                GR_LFBWRITEMODE_565, GR_ORIGIN_ANY, FXFALSE, &info))
+        return 0;
+    if (info.lfbPtr != NULL && info.writeMode == GR_LFBWRITEMODE_565) {
+        int i;
+
+        s.base = (char *)info.lfbPtr;
+        s.stride = info.strideInBytes;
+        s.w = (int)w;
+        s.h = (int)h;
+        s.flip = info.origin == GR_ORIGIN_LOWER_LEFT;
+        for (i = 0; i < scene->n; i++)          /* shadow first, then the text */
+            fill(&s, &scene->r[i], 1, 0x0000);
+        for (i = 0; i < scene->n; i++)
+            fill(&s, &scene->r[i], 0, 0xFFFF);
+    }
+    (void)p_unlock(GR_LFB_WRITE_ONLY, GR_BUFFER_BACKBUFFER); /* nothing to do if it fails */
+    return 1;
+}

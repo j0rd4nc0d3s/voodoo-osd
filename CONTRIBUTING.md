@@ -20,7 +20,7 @@ The DLL is built with **Open Watcom 2.0** from Linux or WSL (cross-compiling to 
 
 ## Self-test with a fake Glide (no 3dfx hardware)
 
-`tools/selftest.sh` runs the proxy end to end under Wine: `selftest/` holds a **fake** `glide2x.dll` of our own (all exports of `src/exports.lst`, an in-memory 640x480 frame buffer, call counters, a simulated Voodoo2 12 MB with or without SLI) and a minimal test game. It checks that the log starts well, that every export is forwarded, that the text lands in the top-left corner (compared with the images in `selftest/reference/`) and that `enabled=0` is a pure pass-through.
+`tools/selftest.sh` runs the proxy end to end under Wine: `selftest/` holds a **fake** `glide2x.dll` of our own (all exports of `src/exports.lst`, an in-memory 640x480 frame buffer, the render state and a rasterizer for the overlay's triangles, call counters, a simulated Voodoo2 12 MB with or without SLI) and a minimal test game. It checks that the log starts well, that every export is forwarded, that both renderers draw the same picture with either origin, that the Glide state is identical after every swap, that the text lands in the top-left corner (compared with the images in `selftest/reference/`) and that `enabled=0` is a pure pass-through.
 
 On WSL (Ubuntu), install 32-bit Wine once:
 
