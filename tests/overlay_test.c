@@ -117,7 +117,7 @@ int main(void)
     hw.SSTs[0].sstBoard.VoodooConfig.tmuConfig[1].tmuRam = 4;
     CHECK(((fn_query)hook("_grSstQueryHardware@4"))(&hw) == 1);
     ((fn_select)hook("_grSstSelect@4"))(0);
-    CHECK(((fn_winopen)hook("_grSstWinOpen@28"))(0, 0, 0, 0, 0, 2, 0) == 1);
+    CHECK(((fn_winopen)hook("_grSstWinOpen@28"))(0, 0, 0, 0, 0, 2, 1) == 1);
     CHECK(g.w == W && g.h == H);
 
     memset(&ti, 0, sizeof ti);
@@ -131,13 +131,19 @@ int main(void)
     CHECK(strcmp(g.line[0], "FPS 100.0") == 0);
     CHECK(strcmp(g.line[1], "GLIDE 2.56.0.459") == 0);
     CHECK(strcmp(g.line[2], "VOODOO2 SLI ON") == 0);
-    CHECK(strcmp(g.line[3], "TEX 3.0/8MB FB 4MB") == 0);
+    CHECK(strcmp(g.line[3], "TEX 3.0/8MB FB 0.4/4MB") == 0);
     CHECK(locks == unlocks && locks == 11);   /* text appears after the first 500 ms */
     CHECK(real_swaps == 63);
     CHECK(lit(0, 0, 200, 40) > 100);          /* text is in the top-left corner */
     CHECK(lit(0, 100, W, H - 100) == 0);      /* and nowhere else */
     CHECK(lit(250, 0, 70, 40) == 0);
 
+    /* bigger text (150%) is taller and still confined to the top-left */
+    g.size = 150;
+    memset(fb, 0, sizeof fb);
+    run_frames(1, 10);
+    CHECK(lit(0, 0, 200, 60) > lit(0, 0, 200, 40) / 2);
+    CHECK(lit(0, 60, W, H - 60) == 0);
     if (getenv("VO_TEST_DUMP")) {   /* ASCII view of the top-left corner */
         int x, y;
         for (y = 0; y < 44; y++) {
@@ -145,6 +151,7 @@ int main(void)
             putchar('\n');
         }
     }
+    g.size = 0;
 
     /* lower-left origin must still draw in the visual top-left */
     origin = GR_ORIGIN_LOWER_LEFT;

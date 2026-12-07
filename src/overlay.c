@@ -46,7 +46,7 @@ static struct {
     fn_dim width;
     fn_dim height;
 
-    int scale;                 /* 0 = auto */
+    int size;                  /* text size in percent of 5x7 pixels; 0 = auto */
     int show_fps, show_info, show_mem;
 
     GrHwConfiguration hw;
@@ -56,6 +56,7 @@ static struct {
 
     int open;
     FxU32 w, h;
+    unsigned long fb_used;     /* bytes taken by color + aux buffers */
     FxU32 tex_top[GLIDE_NUM_TMU];
 
     DWORD t0;
@@ -186,9 +187,13 @@ static void build_lines(void)
             cat_u(t, sizeof t, (unsigned long)tex);
         }
         vo_strlcat(t, sizeof t, "MB");
-        if (fb > 0) {
+        if (g.fb_used > 0 || fb > 0) {
             vo_strlcat(t, sizeof t, " FB ");
-            cat_u(t, sizeof t, (unsigned long)fb);
+            cat_fixed1(t, sizeof t, bytes_to_tenths_mb(g.fb_used));
+            if (fb > 0) {
+                vo_strlcat(t, sizeof t, "/");
+                cat_u(t, sizeof t, (unsigned long)fb);
+            }
             vo_strlcat(t, sizeof t, "MB");
         }
         add_line(t);
@@ -202,7 +207,7 @@ typedef struct {
     FxU32 stride;
     FxU32 w, h;
     int flip;      /* origin is lower left */
-    int scale;
+    int pct;       /* text size in percent */
 } surface_t;
 
 static void put_px(const surface_t *s, FxU32 x, FxU32 y, unsigned short c)
@@ -215,10 +220,21 @@ static void put_px(const surface_t *s, FxU32 x, FxU32 y, unsigned short c)
     *(unsigned short *)(s->base + row * s->stride + x * 2) = c;
 }
 
+static void fill(const surface_t *s, int xa, int xb, int ya, int yb, unsigned short c)
+{
+    int x, y;
+
+    for (y = ya; y < yb; y++)
+        for (x = xa; x < xb; x++)
+            put_px(s, (FxU32)x, (FxU32)y, c);
+}
+
+/* Glyph pixel (col,row) covers [col*pct/100, (col+1)*pct/100) screen pixels, so any
+ * size >= 100% works (nearest neighbour) and spacing stays even. */
 static void draw_string(const surface_t *s, int x0, int y0, const char *str,
                         unsigned short color)
 {
-    int ci, col, row, sx, sy;
+    int ci, col, row;
 
     for (ci = 0; str[ci] != '\0'; ci++) {
         unsigned char ch = (unsigned char)str[ci];
@@ -230,13 +246,14 @@ static void draw_string(const surface_t *s, int x0, int y0, const char *str,
             ch = '?';
         gl = vo_font5x7[ch - 0x20];
         for (col = 0; col < 5; col++) {
+            int xa = x0 + (ci * 6 + col) * s->pct / 100;
+            int xb = x0 + (ci * 6 + col + 1) * s->pct / 100;
+
             for (row = 0; row < 7; row++) {
                 if (((gl[col] >> row) & 1) == 0)
                     continue;
-                for (sy = 0; sy < s->scale; sy++)
-                    for (sx = 0; sx < s->scale; sx++)
-                        put_px(s, (FxU32)(x0 + (ci * 6 + col) * s->scale + sx),
-                               (FxU32)(y0 + row * s->scale + sy), color);
+                fill(s, xa, xb, y0 + row * s->pct / 100, y0 + (row + 1) * s->pct / 100,
+                     color);
             }
         }
     }
@@ -250,7 +267,7 @@ static void draw_all(const surface_t *s)
         int off = pass == 0 ? 1 : 0;
 
         for (i = 0; i < g.nlines; i++)
-            draw_string(s, 2 + off, 2 + off + i * 9 * s->scale, g.line[i],
+            draw_string(s, 2 + off, 2 + off + i * 9 * s->pct / 100, g.line[i],
                         pass == 0 ? (unsigned short)0x0000 : (unsigned short)0xFFFF);
     }
 }
@@ -275,7 +292,7 @@ static void draw_overlay(void)
         s.w = g.w;
         s.h = g.h;
         s.flip = info.origin == GR_ORIGIN_LOWER_LEFT;
-        s.scale = g.scale != 0 ? g.scale : (g.w >= 640 ? 2 : 1);
+        s.pct = g.size != 0 ? g.size : (g.w >= 800 ? 200 : (g.w >= 640 ? 150 : 100));
         draw_all(&s);
     }
     g.unlock(GR_LFB_WRITE_ONLY, GR_BUFFER_BACKBUFFER);
@@ -338,6 +355,8 @@ static FxBool FX_CALL hk_winopen(FxU32 hwnd, GrScreenResolution_t res,
             g.tex_top[i] = 0;
         g.frames = 0;
         g.t0 = GetTickCount();
+        g.fb_used = (unsigned long)g.w * g.h * 2UL *
+                    (unsigned long)((ncol > 0 ? ncol : 0) + (naux > 0 ? naux : 0));
         g.nlines = 0;
         g.open = 1;
         vo_log_n("overlay: window open, width ", g.w);
@@ -408,8 +427,8 @@ void vo_overlay_init(const char *ini, const char *real_dll_path)
         vo_log("overlay: disabled in INI (pure pass-through)");
         return;
     }
-    v = GetPrivateProfileIntA("overlay", "scale", 0, ini);
-    g.scale = v <= 4 ? (int)v : 0;
+    v = GetPrivateProfileIntA("overlay", "size", 0, ini);
+    g.size = (v >= 100 && v <= 400) ? (int)v : 0; /* out of range: automatic */
     g.show_fps = GetPrivateProfileIntA("overlay", "fps", 1, ini) != 0;
     g.show_info = GetPrivateProfileIntA("overlay", "info", 1, ini) != 0;
     g.show_mem = GetPrivateProfileIntA("overlay", "memory", 1, ini) != 0;
