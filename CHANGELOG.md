@@ -7,11 +7,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.1.0] - 2026-12-07
+
+First release: a Glide 2.x proxy with an on-screen overlay for Voodoo / Voodoo2 on Windows 98. Tested on Windows 98 with a Voodoo2 12 MB SLI pair (Unreal Gold).
+
 ### Added
 
 - Pass-through `glide2x.dll` proxy: loads the real Glide 2.x runtime by absolute path and forwards all 163 exports (size-limited `glideovl.log`, optional `glideovl.ini`).
 - On-screen overlay (top-left): FPS, real Glide version, board type with total memory per board and SLI (`2X VOODOO2 12MB SLI`), texture memory used (highest address written) / total and frame buffer size. Configurable or disabled in `glideovl.ini`.
 - Overlay: show/hide hotkey (Alt+R by default), average frame time and worst frame, resolution and refresh rate, system RAM in use/total, and a session summary (average/min/max FPS, worst frame) written to `glideovl.log` when the game closes.
-- `FB used/total` (exact: color + aux buffers at the opened resolution; per board, i.e. halved in SLI) and a finer text size (`size=` in percent, auto = 125 % at 640 px wide, 150 % from 800).
+- `FB used/total` (exact: color + aux buffers at the opened resolution; per board, i.e. halved in SLI) and a finer text size (`size=` in percent, 100 by default; 100 and 200 are the crisp sizes).
 - Host-side unit tests of the overlay logic (`make test`).
 - Repository scaffolding: community files, CI, CodeQL, workflow linting and a verifiable release workflow.
+
+[Unreleased]: https://github.com/j0rd4nc0d3s/voodoo-osd/compare/v0.1.0...HEAD
+[0.1.0]: https://github.com/j0rd4nc0d3s/voodoo-osd/releases/tag/v0.1.0

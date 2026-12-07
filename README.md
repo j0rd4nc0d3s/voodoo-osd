@@ -24,6 +24,24 @@ On-screen stats overlay (FPS, frame time, CPU load, fill rate) for 3dfx Glide 2.
 
 > **Never replace the `glide2x.dll` in `C:\WINDOWS\SYSTEM`.** That is the real driver runtime, and the proxy needs it. Only ever place the proxy in the game folder.
 
+## Using it
+
+The overlay appears in the top-left corner when the game starts. **Alt+R** shows or hides it. It displays:
+
+```
+FPS 60.0
+FRAME 16.7 MAX 33.4 MS      average frame time and worst frame of the last half second
+GLIDE 2.56.0.459            version of the real glide2x.dll
+2X VOODOO2 12MB SLI         board, memory of ONE board, SLI on/off
+1024X768 60HZ
+TEX 3.0/8MB FB 3.0/4MB      texture memory used (estimate) / total, frame buffer used / total, per board
+RAM 45/128MB                system memory in use / total
+```
+
+Everything is configurable in `glideovl.ini` (hotkey, which lines to show, text size, or `enabled=0` for a pure pass-through). When the game closes, `glideovl.log` gets a short session summary (average/min/max FPS, worst frame).
+
+Notes: with SLI, textures are duplicated on both boards, so the texture total is that of one board, while the frame buffer is split between them. Texture "used" is the highest texture address the game has written, because Glide 2.x does not report real usage.
+
 ## Uninstallation
 
 Delete `glide2x.dll`, `glideovl.ini` and `glideovl.log` from the game folder. Nothing else is modified.

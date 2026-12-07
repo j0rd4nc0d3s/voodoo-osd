@@ -14,6 +14,7 @@ The DLL is built with **Open Watcom 2.0** from Linux or WSL (cross-compiling to 
    make CPU=6r all     # i686 build (default release)
    make CPU=5r all     # i586 build
    make dist           # create dist/ with the release files
+   make test           # host-side unit tests of the overlay logic (needs a host C compiler)
    make clean
    ```
 
