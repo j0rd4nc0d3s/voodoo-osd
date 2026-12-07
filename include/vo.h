@@ -29,6 +29,7 @@ int vo_path_is_safe_absolute(const char *path);
 
 /* Log (src/log.c): size limited, next to the DLL. */
 #define VO_LOG_MAX_BYTES 32768UL
+#define VO_LOG_HEADROOM 8192UL  /* start over at open unless this much is still free */
 void vo_log_open(const char *path);
 void vo_log(const char *msg);
 void vo_log_s(const char *msg, const char *value);

@@ -45,7 +45,7 @@ wrc -q -r -bt=nt -i="$WATCOM/h" -i="$WATCOM/h/nt" -fo="$out/fakeglide.res" selft
 wlink @"$out/fakeglide.lnk"
 wcc386 $cflags -fo="$out/fakegame.obj" selftest/fakegame.c
 wlink system nt option quiet, nodefaultlibs, start="'_start@0'" \
-    libpath "$WATCOM/lib386/nt" libpath "$WATCOM/lib386" library kernel32 \
+    libpath "$WATCOM/lib386/nt" libpath "$WATCOM/lib386" library kernel32, user32 \
     file "$out/fakegame.obj" name "$out/fakegame.exe"
 tools/check-exports.sh "$out/fakeglide.dll" src/exports.lst
 
@@ -152,6 +152,40 @@ stat_is lock 0
 stat_is unlock 0
 stat_is pixels_in_corner 0
 stat_is pixels_elsewhere 0
+
+# A/B: swap = 10 ms, every overlay lock = 3 ms more, so the cost must come out near
+# 3 ms/frame. The bounds are wide because CI machines are noisy.
+ab="SELFTEST_FRAMES=300 FAKEGLIDE_SWAP_US=10000 FAKEGLIDE_LOCK_US=3000"
+cost_between() {
+    v=$(tr -d '\r' < "$dir/glideovl.log" | sed -n 's/^ab overlay cost: +\([0-9.]*\) ms.*/\1/p')
+    awk -v v="${v:-0}" -v lo="$1" -v hi="$2" 'BEGIN { exit !(v >= lo && v <= hi) }' ||
+        fail "overlay cost '$v' ms/frame, expected $1..$2"
+}
+
+# one toggle: ends in measure-only mode, with nothing on screen
+# shellcheck disable=SC2086
+run_game ab-off "$fixed" $ab SELFTEST_AB1=150
+forwarded 300
+log_has "ab segment 1 (overlay): "
+log_has "ab segment 2 (measure only): "
+log_has "ab total (overlay): "
+log_has "ab total (measure only): "
+cost_between 2.0 6.0
+stat_is pixels_in_corner 0
+v=$(stat_of lock)
+[ "${v:-300}" -lt 150 ] || fail "lock = '$v': the overlay kept drawing in measure-only mode"
+
+# two toggles: back to drawing
+# shellcheck disable=SC2086
+run_game ab-on-again "$fixed" $ab SELFTEST_AB1=120 SELFTEST_AB2=210
+log_has "ab segment 3 (overlay): "
+cost_between 2.0 6.0
+same_image "overlay-sli0.bmp"
+
+# without Alt+B the log says nothing about A/B
+# shellcheck disable=SC2086
+run_game ab-unused "$fixed" $timing
+if grep -q '^ab ' "$dir/glideovl.log"; then fail "A/B lines without pressing Alt+B"; fi
 
 if [ "$failed" -ne 0 ]; then
     for log in "$tmp"/*/glideovl.log; do
