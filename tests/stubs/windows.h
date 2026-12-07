@@ -15,6 +15,17 @@ typedef void *HINSTANCE;
 #define FALSE 0
 #define HIWORD(x) (((x) >> 16) & 0xFFFF)
 #define LOWORD(x) ((x) & 0xFFFF)
+typedef union { struct { DWORD LowPart; int HighPart; }; long long QuadPart; } LARGE_INTEGER;
+typedef struct { DWORD dwLength, dwMemoryLoad, dwTotalPhys, dwAvailPhys, dwTotalPageFile, dwAvailPageFile, dwTotalVirtual, dwAvailVirtual; } MEMORYSTATUS;
+#define VK_MENU 0x12
+#define VK_LMENU 0xA4
+#define VK_F1 0x70
+typedef short SHORT;
+BOOL QueryPerformanceCounter(LARGE_INTEGER *);
+BOOL QueryPerformanceFrequency(LARGE_INTEGER *);
+void GlobalMemoryStatus(MEMORYSTATUS *);
+SHORT GetAsyncKeyState(int);
+DWORD GetPrivateProfileStringA(const char *, const char *, const char *, char *, DWORD, const char *);
 typedef struct {
     DWORD dwSignature, dwStrucVersion, dwFileVersionMS, dwFileVersionLS;
 } VS_FIXEDFILEINFO;

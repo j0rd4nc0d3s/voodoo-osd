@@ -26,7 +26,7 @@ typedef FxBool (FX_CALL *fn_lock)(GrLock_t, GrBuffer_t, GrLfbWriteMode_t,
 typedef FxBool (FX_CALL *fn_unlock)(GrLock_t, GrBuffer_t);
 typedef FxU32  (FX_CALL *fn_dim)(void);
 
-#define MAX_LINES 4
+#define MAX_LINES 8
 #define LINE_CHARS 40
 #define UPDATE_MS 500UL
 #define MAX_LOCK_FAILURES 3
@@ -47,7 +47,29 @@ static struct {
     fn_dim height;
 
     int size;                  /* text size in percent of 5x7 pixels; 0 = auto */
-    int show_fps, show_info, show_mem;
+    int show_fps, show_frame, show_info, show_res, show_mem, show_ram;
+
+    /* hotkey (polled at most every 30 ms), e.g. Alt+R */
+    int visible;
+    int hot_vk;        /* 0 = no hotkey */
+    int hot_alt_vk;    /* 0 = no Alt needed */
+    int hot_down;
+    DWORD hot_last;
+
+    /* frame timing (QueryPerformanceCounter, 32-bit math only) */
+    unsigned long qpc_div;     /* counter units per 0.1 ms; 0 = unavailable */
+    LARGE_INTEGER prev;
+    int prev_ok;
+    unsigned long win_worst10; /* worst frame in the current window, 0.1 ms */
+    unsigned long show_worst10;
+    unsigned long frame10;     /* average frame time, 0.1 ms */
+
+    int refresh_hz;            /* 0 = unknown */
+    unsigned long ram_total_mb, ram_used_mb;
+
+    /* session summary for the log */
+    unsigned long tot_frames, tot_ms, fps_min10, fps_max10, worst_all10;
+    int summarized;
 
     GrHwConfiguration hw;
     int have_hw;
@@ -144,21 +166,35 @@ static void add_line(const char *s)
         vo_strlcpy(g.line[g.nlines++], LINE_CHARS, s);
 }
 
+static int refresh_to_hz(GrScreenRefresh_t r)
+{
+    static const unsigned char hz[9] = { 60, 70, 72, 75, 80, 90, 100, 85, 120 };
+
+    return (r >= 0 && r < 9) ? hz[r] : 0;
+}
+
 static void build_lines(void)
 {
     int b = g.board;
+    char t[LINE_CHARS];
 
     g.nlines = 0;
     if (g.show_fps) {
-        char *l = g.line[0];
-
-        vo_strlcpy(l, LINE_CHARS, "FPS ");
-        cat_fixed1(l, LINE_CHARS, g.fps10);
-        g.nlines = 1;
+        vo_strlcpy(t, sizeof t, "FPS ");
+        cat_fixed1(t, sizeof t, g.fps10);
+        add_line(t);
+    }
+    if (g.show_frame) {
+        vo_strlcpy(t, sizeof t, "FRAME ");
+        cat_fixed1(t, sizeof t, g.frame10);
+        if (g.qpc_div != 0) {
+            vo_strlcat(t, sizeof t, " MAX ");
+            cat_fixed1(t, sizeof t, g.show_worst10 > 99999UL ? 99999UL : g.show_worst10);
+        }
+        vo_strlcat(t, sizeof t, " MS");
+        add_line(t);
     }
     if (g.show_info) {
-        char t[LINE_CHARS];
-
         vo_strlcpy(t, sizeof t, "GLIDE ");
         vo_strlcat(t, sizeof t, g.version[0] != '\0' ? g.version : "2.X");
         add_line(t);
@@ -172,8 +208,19 @@ static void build_lines(void)
             add_line(t);
         }
     }
+    if (g.show_res && g.w != 0 && g.h != 0) {
+        vo_strlcpy(t, sizeof t, "");
+        cat_u(t, sizeof t, g.w);
+        vo_strlcat(t, sizeof t, "X");
+        cat_u(t, sizeof t, g.h);
+        if (g.refresh_hz > 0) {
+            vo_strlcat(t, sizeof t, " ");
+            cat_u(t, sizeof t, (unsigned long)g.refresh_hz);
+            vo_strlcat(t, sizeof t, "HZ");
+        }
+        add_line(t);
+    }
     if (g.show_mem) {
-        char t[LINE_CHARS];
         int fb, tex, i;
         unsigned long used = 0;
 
@@ -196,6 +243,14 @@ static void build_lines(void)
             }
             vo_strlcat(t, sizeof t, "MB");
         }
+        add_line(t);
+    }
+    if (g.show_ram && g.ram_total_mb != 0) {
+        vo_strlcpy(t, sizeof t, "RAM ");
+        cat_u(t, sizeof t, g.ram_used_mb);
+        vo_strlcat(t, sizeof t, "/");
+        cat_u(t, sizeof t, g.ram_total_mb);
+        vo_strlcat(t, sizeof t, "MB");
         add_line(t);
     }
 }
@@ -300,6 +355,65 @@ static void draw_overlay(void)
 
 /* ---- hooks ---- */
 
+static void poll_hotkey(DWORD now)
+{
+    int down;
+
+    if (g.hot_vk == 0 || now - g.hot_last < 30UL)
+        return;
+    g.hot_last = now;
+    down = (GetAsyncKeyState(g.hot_vk) & 0x8000) != 0;
+    if (down && g.hot_alt_vk != 0)
+        down = (GetAsyncKeyState(g.hot_alt_vk) & 0x8000) != 0;
+    if (down && !g.hot_down)
+        g.visible = !g.visible;
+    g.hot_down = down;
+}
+
+static void note_frame_time(void)
+{
+    LARGE_INTEGER q;
+
+    if (g.qpc_div == 0 || !QueryPerformanceCounter(&q))
+        return;
+    if (g.prev_ok) {
+        unsigned long t10 = (unsigned long)(q.LowPart - g.prev.LowPart) / g.qpc_div;
+
+        if (t10 > g.win_worst10)
+            g.win_worst10 = t10;
+    }
+    g.prev = q;
+    g.prev_ok = 1;
+}
+
+static void update_window(DWORD now, DWORD el)
+{
+    MEMORYSTATUS ms;
+
+    g.fps10 = g.frames * 10000UL / el;
+    g.frame10 = el * 10UL / g.frames;
+    g.show_worst10 = g.win_worst10;
+    if (g.fps10 < g.fps_min10)
+        g.fps_min10 = g.fps10;
+    if (g.fps10 > g.fps_max10)
+        g.fps_max10 = g.fps10;
+    if (g.win_worst10 > g.worst_all10)
+        g.worst_all10 = g.win_worst10;
+    g.tot_frames += g.frames;
+    g.tot_ms += el;
+    g.frames = 0;
+    g.win_worst10 = 0;
+    g.t0 = now;
+    if (g.show_ram) {
+        ms.dwLength = sizeof ms;
+        GlobalMemoryStatus(&ms);
+        g.ram_total_mb = ms.dwTotalPhys >> 20;
+        g.ram_used_mb = ms.dwTotalPhys > ms.dwAvailPhys
+                        ? (ms.dwTotalPhys - ms.dwAvailPhys) >> 20 : 0;
+    }
+    build_lines();
+}
+
 static void FX_CALL hk_swap(int interval)
 {
     if (g.open) {
@@ -307,13 +421,12 @@ static void FX_CALL hk_swap(int interval)
         DWORD el = now - g.t0;
 
         g.frames++;
-        if (el >= UPDATE_MS) {
-            g.fps10 = g.frames * 10000UL / el;
-            g.frames = 0;
-            g.t0 = now;
-            build_lines();
-        }
-        draw_overlay();
+        note_frame_time();
+        poll_hotkey(now);
+        if (el >= UPDATE_MS)
+            update_window(now, el);
+        if (g.visible)
+            draw_overlay();
     }
     g.swap(interval);
 }
@@ -357,6 +470,9 @@ static FxBool FX_CALL hk_winopen(FxU32 hwnd, GrScreenResolution_t res,
         g.t0 = GetTickCount();
         g.fb_used = (unsigned long)g.w * g.h * 2UL *
                     (unsigned long)((ncol > 0 ? ncol : 0) + (naux > 0 ? naux : 0));
+        g.refresh_hz = refresh_to_hz(refresh);
+        g.prev_ok = 0;
+        g.win_worst10 = 0;
         g.nlines = 0;
         g.open = 1;
         vo_log_n("overlay: window open, width ", g.w);
@@ -365,8 +481,45 @@ static FxBool FX_CALL hk_winopen(FxU32 hwnd, GrScreenResolution_t res,
     return r;
 }
 
+static void log_fixed(const char *msg, unsigned long v10)
+{
+    char t[LINE_CHARS];
+
+    vo_strlcpy(t, sizeof t, "");
+    cat_fixed1(t, sizeof t, v10);
+    vo_log_s(msg, t);
+}
+
+/* Written once per session: a few integer divisions and three log lines. */
+static void log_summary(void)
+{
+    unsigned long f = g.tot_frames, m = g.tot_ms;
+
+    if (g.summarized || f == 0 || m < 1000UL)
+        return;
+    g.summarized = 1;
+    vo_log_n("session seconds: ", m / 1000UL);
+    vo_log_n("session frames: ", f);
+    while (f > 400000UL) {      /* keep f * 10000 inside 32 bits, no 64-bit math */
+        f /= 2;
+        m /= 2;
+    }
+    log_fixed("session fps average: ", f * 10000UL / m);
+    log_fixed("session fps min (500 ms window): ", g.fps_min10);
+    log_fixed("session fps max (500 ms window): ", g.fps_max10);
+    if (g.qpc_div != 0)
+        log_fixed("session worst frame ms: ", g.worst_all10);
+}
+
+void vo_overlay_shutdown(void)
+{
+    if (g.swap != NULL)
+        log_summary();
+}
+
 static void FX_CALL hk_winclose(void)
 {
+    log_summary();
     g.open = 0;
     g.winclose();
 }
@@ -393,6 +546,30 @@ static void FX_CALL hk_dllevel(GrChipID_t tmu, FxU32 start, GrLOD_t this_lod,
 }
 
 /* ---- setup ---- */
+
+/* "R", "5", "F9" -> virtual-key code; 0 = none/invalid. */
+static int parse_key(const char *k)
+{
+    if (k[0] == '\0')
+        return 0;
+    if (k[1] == '\0') {
+        char c = k[0];
+
+        if (c >= 'a' && c <= 'z')
+            c = (char)(c - 'a' + 'A');
+        return ((c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9')) ? c : 0;
+    }
+    if ((k[0] == 'F' || k[0] == 'f') && k[1] >= '0' && k[1] <= '9') {
+        unsigned long n = 0;
+        int i;
+
+        for (i = 1; k[i] >= '0' && k[i] <= '9' && i < 4; i++)
+            n = n * 10UL + (unsigned long)(k[i] - '0');
+        if (k[i] == '\0' && n >= 1 && n <= 12)
+            return (int)(VK_F1 + n - 1);
+    }
+    return 0;
+}
 
 static void read_version(const char *path)
 {
@@ -430,8 +607,37 @@ void vo_overlay_init(const char *ini, const char *real_dll_path)
     v = GetPrivateProfileIntA("overlay", "size", 0, ini);
     g.size = (v >= 100 && v <= 400) ? (int)v : 0; /* out of range: automatic */
     g.show_fps = GetPrivateProfileIntA("overlay", "fps", 1, ini) != 0;
+    g.show_frame = GetPrivateProfileIntA("overlay", "frametime", 1, ini) != 0;
     g.show_info = GetPrivateProfileIntA("overlay", "info", 1, ini) != 0;
+    g.show_res = GetPrivateProfileIntA("overlay", "resolution", 1, ini) != 0;
     g.show_mem = GetPrivateProfileIntA("overlay", "memory", 1, ini) != 0;
+    g.show_ram = GetPrivateProfileIntA("overlay", "ram", 1, ini) != 0;
+    g.visible = GetPrivateProfileIntA("overlay", "start_visible", 1, ini) != 0;
+
+    {
+        char key[16];
+        DWORD n = GetPrivateProfileStringA("overlay", "hotkey_key", "R", key,
+                                           sizeof key, ini);
+
+        g.hot_vk = n < sizeof key - 1 ? parse_key(key) : 0;
+        if (g.hot_vk != 0) {
+            UINT alt = GetPrivateProfileIntA("overlay", "hotkey_alt", 1, ini);
+
+            /* 1 = either Alt key, 2 = left Alt only (Windows 9x may not tell them apart) */
+            g.hot_alt_vk = alt == 1 ? VK_MENU : (alt == 2 ? VK_LMENU : 0);
+        } else if (key[0] != '\0' && !(key[0] == 'N' || key[0] == 'n')) {
+            vo_log("overlay: invalid hotkey_key, hotkey disabled");
+        }
+    }
+    g.fps_min10 = 0xFFFFFFFFUL;
+    {
+        LARGE_INTEGER f;
+
+        if (QueryPerformanceFrequency(&f) && f.HighPart == 0)
+            g.qpc_div = f.LowPart / 10000UL;   /* counter units per 0.1 ms */
+        if (g.qpc_div == 0)
+            vo_log("overlay: no usable high-resolution timer; worst frame disabled");
+    }
 
     g.swap = (fn_swap)vo_real_proc("_grBufferSwap@4");
     g.query = (fn_query)vo_real_proc("_grSstQueryHardware@4");

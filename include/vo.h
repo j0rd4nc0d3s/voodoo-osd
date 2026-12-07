@@ -22,6 +22,7 @@ int vo_install(const char *name, void *hook);   /* route export 'name' to 'hook'
 
 /* Overlay (src/overlay.c): hooks a few exports; does nothing when disabled in the INI. */
 void vo_overlay_init(const char *ini, const char *real_dll_path);
+void vo_overlay_shutdown(void);
 
 /* Path validation (src/path.c): absolute "X:\..." path, safe characters only. */
 int vo_path_is_safe_absolute(const char *path);

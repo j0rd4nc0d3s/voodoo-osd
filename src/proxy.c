@@ -148,6 +148,7 @@ static BOOL attach(HINSTANCE self)
 
 static void detach(LPVOID reserved)
 {
+    vo_overlay_shutdown();
     vo_log("voodoo-osd proxy unloading");
     /* reserved != NULL: process is terminating, do not touch the loader */
     if (g_real != NULL && reserved == NULL)
