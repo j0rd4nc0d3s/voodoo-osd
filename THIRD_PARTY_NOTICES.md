@@ -13,3 +13,7 @@ voodoo-osd itself is MIT-licensed (see [LICENSE](LICENSE)). It uses the followin
 - **Used for:** the C compiler, linker and runtime headers/libraries used to build the DLL (Open Watcom 2.0).
 - **License:** Sybase Open Watcom Public License v1.0.
 - **Distribution:** used only as the build toolchain; it is not included in this repository. Release binaries may contain statically linked Open Watcom runtime library code, which is distributed under the Open Watcom license terms. See <https://github.com/open-watcom/open-watcom-v2>.
+
+## Trademarks
+
+3dfx, Voodoo, Voodoo2 and Glide are trademarks of their respective owners. voodoo-osd is an independent project, not affiliated with or endorsed by them; the names (and the 3dfx logo in the README header image) are used only to identify the hardware and API it is compatible with.
