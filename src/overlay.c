@@ -50,7 +50,7 @@ static struct {
 
     int renderer;              /* R_GLIDE or R_LFB once initialised */
     vo_scene scene;            /* rebuilt with the text, drawn every frame */
-    int size;                  /* text size in percent of 5x7 pixels; 0 = auto */
+    vo_style style;            /* size, corner, margin, background, color */
     int show_fps, show_frame, show_info, show_res, show_mem, show_ram;
 
     /* hotkey (polled at most every 30 ms), e.g. Alt+R */
@@ -204,8 +204,7 @@ static int refresh_to_hz(GrScreenRefresh_t r)
 
 static void build_scene(void)
 {
-    vo_scene_build(&g.scene, g.line, g.nlines, 2, 2, g.size != 0 ? g.size : 100,
-                   (int)g.w, (int)g.h);
+    vo_scene_build(&g.scene, g.line, g.nlines, &g.style, (int)g.w, (int)g.h);
 }
 
 static void build_lines(void)
@@ -754,22 +753,45 @@ static void read_hotkey(const char *ini, const char *key_name, const char *alt_n
     }
 }
 
-/* [overlay] renderer = auto | glide | lfb */
-static int read_renderer(const char *ini)
+/* [overlay] <key> = one of 'names'; returns its index, 0 (the default) if invalid. */
+static int read_choice(const char *ini, const char *key, const char *const *names, int count)
 {
-    char t[8];
-    DWORD n = GetPrivateProfileStringA("overlay", "renderer", "auto", t, sizeof t, ini);
+    char t[16];
+    DWORD n = GetPrivateProfileStringA("overlay", key, names[0], t, sizeof t, ini);
+    int i;
 
-    if (n < sizeof t - 1) {
-        if (n == 4 && vo_ends_with_nocase(t, "auto"))
-            return R_AUTO;
-        if (n == 5 && vo_ends_with_nocase(t, "glide"))
-            return R_GLIDE;
-        if (n == 3 && vo_ends_with_nocase(t, "lfb"))
-            return R_LFB;
+    for (i = 0; n < sizeof t - 1 && i < count; i++) {
+        unsigned len = 0;
+
+        while (names[i][len] != '\0')
+            len++;
+        if (n == len && vo_ends_with_nocase(t, names[i]))  /* same length: equal */
+            return i;
     }
-    vo_log("overlay: invalid renderer, using auto");
-    return R_AUTO;
+    vo_log_s("overlay: invalid value, using the default for ", key);
+    return 0;
+}
+
+static void read_style(const char *ini)
+{
+    static const char *const corners[] = { "tl", "tr", "bl", "br" };    /* VO_TOP_LEFT.. */
+    static const char *const colors[] = {
+        "white", "green", "yellow", "cyan", "orange", "magenta"
+    };
+    static const FxU32 rgb[] = {
+        0xFFFFFFUL, 0x00FF00UL, 0xFFFF00UL, 0x00FFFFUL, 0xFF8000UL, 0xFF00FFUL
+    };
+    UINT v;
+
+    v = GetPrivateProfileIntA("overlay", "size", 0, ini);
+    g.style.size = (v >= 100 && v <= 400) ? (int)v : 0; /* out of range: automatic */
+    g.style.corner = read_choice(ini, "corner", corners, 4);
+    v = GetPrivateProfileIntA("overlay", "margin", 2, ini);
+    g.style.margin = v <= 64 ? (int)v : 2;
+    if (v > 64)
+        vo_log("overlay: margin out of range (0..64), using 2");
+    g.style.rgb = rgb[read_choice(ini, "color", colors, 6)];
+    g.style.background = GetPrivateProfileIntA("overlay", "background", 1, ini) != 0;
 }
 
 /* The renderer that will be used, or R_AUTO when none works. */
@@ -785,14 +807,11 @@ static int init_renderer(int wanted)
 
 void vo_overlay_init(const char *ini, const char *real_dll_path)
 {
-    UINT v;
-
     if (GetPrivateProfileIntA("overlay", "enabled", 1, ini) == 0) {
         vo_log("overlay: disabled in INI (pure pass-through)");
         return;
     }
-    v = GetPrivateProfileIntA("overlay", "size", 0, ini);
-    g.size = (v >= 100 && v <= 400) ? (int)v : 0; /* out of range: automatic */
+    read_style(ini);
     g.show_fps = GetPrivateProfileIntA("overlay", "fps", 1, ini) != 0;
     g.show_frame = GetPrivateProfileIntA("overlay", "frametime", 1, ini) != 0;
     g.show_info = GetPrivateProfileIntA("overlay", "info", 1, ini) != 0;
@@ -843,7 +862,11 @@ void vo_overlay_init(const char *ini, const char *real_dll_path)
         vo_log("overlay: the real glide2x.dll lacks a needed export; pass-through only");
         return;
     }
-    g.renderer = init_renderer(read_renderer(ini));
+    {
+        static const char *const renderers[] = { "auto", "glide", "lfb" };  /* R_AUTO.. */
+
+        g.renderer = init_renderer(read_choice(ini, "renderer", renderers, 3));
+    }
     if (g.renderer == R_AUTO) {
         vo_log("overlay: no usable renderer; pass-through only");
         g.swap = NULL;

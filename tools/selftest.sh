@@ -168,9 +168,54 @@ for renderer in glide lfb; do
             log_has "overlay: hooks installed"
             forwarded 80
             drawn_with "$renderer"
-            same_image "overlay-sli$sli.bmp"
+            same_image "bg-$renderer-sli$sli.bmp"
         done
     done
+done
+
+# Corners and sizes without background: one reference for both renderers and origins.
+plain="${fixed}background=0\r\n"
+corner_no=0
+for corner in tl tr bl br; do
+    for size in 100 200; do
+        for renderer in glide lfb; do
+            for origin in 0 1; do
+                # shellcheck disable=SC2086
+                run_game "$corner-$size-$renderer-origin$origin" \
+                    "${plain}renderer=$renderer\r\ncorner=$corner\r\nsize=$size\r\n" \
+                    $timing "FAKEGLIDE_CORNER=$corner_no" "SELFTEST_ORIGIN=$origin"
+                drawn_with "$renderer"
+                same_image "$corner-$size.bmp"
+            done
+        done
+    done
+    corner_no=$((corner_no + 1))
+done
+
+# With background (blended by glide, stippled by lfb), far corner, color and margin.
+for renderer in glide lfb; do
+    # shellcheck disable=SC2086
+    run_game "bg-$renderer-br" \
+        "${fixed}renderer=$renderer\r\ncorner=br\r\ncolor=yellow\r\nmargin=16\r\n" \
+        $timing FAKEGLIDE_CORNER=3
+    drawn_with "$renderer"
+    same_image "bg-$renderer-br-yellow.bmp"
+
+    # automatic size at 1024x768 is 200%
+    # shellcheck disable=SC2086
+    run_game "auto-1024-$renderer" "${plain}renderer=$renderer\r\n" $timing SELFTEST_RES=1
+    drawn_with "$renderer"
+    same_image "auto-1024.bmp"
+
+    # a resolution change: the layout follows the new screen, nothing is left behind
+    # shellcheck disable=SC2086
+    run_game "reopen-$renderer" "${plain}renderer=$renderer\r\ncorner=br\r\n" \
+        SELFTEST_FRAMES=200 FAKEGLIDE_SWAP_US=10000 SELFTEST_REOPEN=1 FAKEGLIDE_CORNER=3
+    stat_is winopen 2
+    stat_is bad_triangles 0
+    stat_gt0 pixels_in_corner
+    stat_is pixels_elsewhere 0
+    same_image "reopen-br-1024.bmp"
 done
 
 # auto (the default) is glide
@@ -222,7 +267,7 @@ v=$(stat_of lock)
 run_game ab-on-again "$ab_ini" $ab SELFTEST_AB1=120 SELFTEST_AB2=210
 log_has "ab segment 3 (overlay): "
 cost_between 2.0 6.0
-same_image "overlay-sli0.bmp"
+same_image "bg-lfb-sli0.bmp"
 
 # without Shift+1 the log says nothing about A/B
 # shellcheck disable=SC2086

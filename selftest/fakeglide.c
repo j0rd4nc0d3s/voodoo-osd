@@ -1,5 +1,5 @@
 /* voodoo-osd self-test - a FAKE glide2x.dll (our own code, MIT). It stands in for
- * the real 3dfx runtime: a 640x480 RGB565 frame buffer in memory, call counters,
+ * the real 3dfx runtime: a 640x480 or 1024x768 RGB565 frame buffer in memory, call counters,
  * a simulated Voodoo2 12 MB, a configurable swap/lock cost, the part of the render
  * state the overlay touches and a small rasterizer for untextured triangles.
  * The buffers are kept as seen on screen (row 0 = top) whatever the origin.
@@ -8,23 +8,25 @@
  *   FAKEGLIDE_SLI      1 = report an SLI pair (default 0)
  *   FAKEGLIDE_SWAP_US  microseconds every grBufferSwap takes (default 0)
  *   FAKEGLIDE_LOCK_US  microseconds every grLfbLock takes (default 0)
+ *   FAKEGLIDE_CORNER   corner kept in the image: 0 tl, 1 tr, 2 bl, 3 br (default 0)
  *
  * On grSstWinClose it writes into the current directory:
- *   fake.bmp   the top-left CROP_W x CROP_H pixels of the last frame shown
+ *   fake.bmp   CROP_W x CROP_H pixels of a corner of the last frame shown (RGB332)
  *   fake.txt   counters, one "name value" per line */
 #include "fakeutil.h"
 #include <glide.h>
 #include "fake_table.h"
 
-#define SCR_W 640
-#define SCR_H 480
-#define CROP_W 256
-#define CROP_H 96
+#define MAX_W 1024
+#define MAX_H 768
+#define CROP_W 320
+#define CROP_H 128
 
 extern unsigned long fk_stub_calls[FK_STUBS];
 
-static unsigned short back[SCR_W * SCR_H];
-static unsigned short front[SCR_W * SCR_H];
+static int scr_w = 640, scr_h = 480;
+static unsigned short back[MAX_W * MAX_H];
+static unsigned short front[MAX_W * MAX_H];
 static unsigned short clear_color;
 static int is_open;
 
@@ -39,7 +41,7 @@ typedef struct {
 typedef char fk_state_fits[sizeof(fk_state_t) <= sizeof(GrState) ? 1 : -1];
 
 static fk_state_t st;
-static unsigned short lfb_flip[SCR_W * SCR_H];  /* LFB view for a lower left origin */
+static unsigned short lfb_flip[MAX_W * MAX_H];  /* LFB view for a lower left origin */
 static int lfb_flipped;
 static unsigned long n_tri, n_bad_tri, frame_tri, max_frame_tri, n_getstate, n_setstate;
 
@@ -70,43 +72,63 @@ static int write_all(HANDLE h, const void *p, DWORD n)
     return WriteFile(h, p, n, &done, NULL) && done == n;
 }
 
+/* Top-left pixel of the corner kept in the image. */
+static void crop_origin(int *x0, int *y0)
+{
+    unsigned long c = env_num("FAKEGLIDE_CORNER", 0);
+
+    *x0 = (c & 1) != 0 ? scr_w - CROP_W : 0;
+    *y0 = (c & 2) != 0 ? scr_h - CROP_H : 0;
+}
+
 static void dump_bmp(void)
 {
     BITMAPFILEHEADER fh;
     BITMAPINFOHEADER ih;
+    static RGBQUAD pal[256];
     HANDLE h;
+    int x0, y0, i;
 
     h = CreateFileA("fake.bmp", GENERIC_WRITE, 0, NULL, CREATE_ALWAYS,
                     FILE_ATTRIBUTE_NORMAL, NULL);
     if (h == INVALID_HANDLE_VALUE)
         return;
     fh.bfType = 0x4D42;
-    fh.bfSize = sizeof fh + sizeof ih + CROP_W * CROP_H * 3;
+    fh.bfOffBits = sizeof fh + sizeof ih + sizeof pal;
+    fh.bfSize = fh.bfOffBits + CROP_W * CROP_H;
     fh.bfReserved1 = 0;
     fh.bfReserved2 = 0;
-    fh.bfOffBits = sizeof fh + sizeof ih;
     ih.biSize = sizeof ih;
     ih.biWidth = CROP_W;
     ih.biHeight = CROP_H;
     ih.biPlanes = 1;
-    ih.biBitCount = 24;
+    ih.biBitCount = 8;
     ih.biCompression = BI_RGB;
-    ih.biSizeImage = CROP_W * CROP_H * 3;
+    ih.biSizeImage = CROP_W * CROP_H;
     ih.biXPelsPerMeter = 0;
     ih.biYPelsPerMeter = 0;
-    ih.biClrUsed = 0;
+    ih.biClrUsed = 256;
     ih.biClrImportant = 0;
-    if (write_all(h, &fh, sizeof fh) && write_all(h, &ih, sizeof ih)) {
-        static unsigned char row[CROP_W * 3];
-        int x, y;
+    for (i = 0; i < 256; i++) {
+        pal[i].rgbRed = (BYTE)((i >> 5) * 255 / 7);
+        pal[i].rgbGreen = (BYTE)(((i >> 2) & 7) * 255 / 7);
+        pal[i].rgbBlue = (BYTE)((i & 3) * 255 / 3);
+        pal[i].rgbReserved = 0;
+    }
+    crop_origin(&x0, &y0);
+    if (write_all(h, &fh, sizeof fh) && write_all(h, &ih, sizeof ih) &&
+        write_all(h, pal, sizeof pal)) {
+        int y;
 
         for (y = CROP_H - 1; y >= 0; y--) {          /* BMP rows are bottom-up */
-            for (x = 0; x < CROP_W; x++) {
-                unsigned p = front[y * SCR_W + x];
+            static unsigned char row[CROP_W];
+            int x;
 
-                row[x * 3 + 0] = (unsigned char)((p & 0x1F) << 3);
-                row[x * 3 + 1] = (unsigned char)(((p >> 5) & 0x3F) << 2);
-                row[x * 3 + 2] = (unsigned char)(((p >> 11) & 0x1F) << 3);
+            for (x = 0; x < CROP_W; x++) {
+                unsigned p = front[(y0 + y) * scr_w + x0 + x];
+
+                row[x] = (unsigned char)(((p >> 13) << 5) | (((p >> 8) & 7) << 2) |
+                                         ((p >> 3) & 3));
             }
             if (!write_all(h, row, sizeof row))
                 break;
@@ -139,14 +161,15 @@ static void dump_stats(void)
 {
     unsigned long inside = 0, outside = 0, stubs = 0;
     HANDLE h;
-    int x, y;
+    int x, y, x0, y0;
     unsigned i;
 
-    for (y = 0; y < SCR_H; y++) {
-        for (x = 0; x < SCR_W; x++) {
-            if (front[y * SCR_W + x] == clear_color)
+    crop_origin(&x0, &y0);
+    for (y = 0; y < scr_h; y++) {
+        for (x = 0; x < scr_w; x++) {
+            if (front[y * scr_w + x] == clear_color)
                 continue;
-            if (x < CROP_W && y < CROP_H)
+            if (x >= x0 && x < x0 + CROP_W && y >= y0 && y < y0 + CROP_H)
                 inside++;
             else
                 outside++;
@@ -221,15 +244,17 @@ FxBool __stdcall fk_grSstWinOpen(FxU32 hwnd, GrScreenResolution_t res,
 {
     (void)hwnd; (void)refresh; (void)cf; (void)ncol; (void)naux;
     n_open++;
-    if (res != GR_RESOLUTION_640x480)
+    if (res != GR_RESOLUTION_640x480 && res != GR_RESOLUTION_1024x768)
         return FXFALSE;
+    scr_w = res == GR_RESOLUTION_1024x768 ? 1024 : 640;
+    scr_h = res == GR_RESOLUTION_1024x768 ? 768 : 480;
     st.origin = (FxU32)origin;
     st.render_buffer = GR_BUFFER_BACKBUFFER;
     st.mask_rgb = 1;
     st.clip[0] = 0;
     st.clip[1] = 0;
-    st.clip[2] = SCR_W;
-    st.clip[3] = SCR_H;
+    st.clip[2] = scr_w;
+    st.clip[3] = scr_h;
     is_open = 1;
     return FXTRUE;
 }
@@ -244,8 +269,8 @@ void __stdcall fk_grSstWinClose(void)
     dump_stats();
 }
 
-FxU32 __stdcall fk_grSstScreenWidth(void) { return SCR_W; }
-FxU32 __stdcall fk_grSstScreenHeight(void) { return SCR_H; }
+FxU32 __stdcall fk_grSstScreenWidth(void) { return scr_w; }
+FxU32 __stdcall fk_grSstScreenHeight(void) { return scr_h; }
 
 /* Simplification: the low 16 bits of 'color' are used as an RGB565 value. */
 void __stdcall fk_grBufferClear(GrColor_t color, GrAlpha_t alpha, FxU16 depth)
@@ -255,7 +280,7 @@ void __stdcall fk_grBufferClear(GrColor_t color, GrAlpha_t alpha, FxU16 depth)
     (void)alpha; (void)depth;
     n_clear++;
     clear_color = (unsigned short)color;
-    for (i = 0; i < SCR_W * SCR_H; i++)
+    for (i = 0; i < (unsigned)(scr_w * scr_h); i++)
         back[i] = clear_color;
 }
 
@@ -268,7 +293,7 @@ void __stdcall fk_grBufferSwap(int interval)
     if (frame_tri > max_frame_tri)
         max_frame_tri = frame_tri;
     frame_tri = 0;
-    for (i = 0; i < SCR_W * SCR_H; i++)
+    for (i = 0; i < (unsigned)(scr_w * scr_h); i++)
         front[i] = back[i];
     spin_us(env_num("FAKEGLIDE_SWAP_US", 0));
 }
@@ -277,9 +302,9 @@ static void flip_copy(unsigned short *dst, const unsigned short *src)
 {
     int x, y;
 
-    for (y = 0; y < SCR_H; y++)
-        for (x = 0; x < SCR_W; x++)
-            dst[y * SCR_W + x] = src[(SCR_H - 1 - y) * SCR_W + x];
+    for (y = 0; y < scr_h; y++)
+        for (x = 0; x < scr_w; x++)
+            dst[y * scr_w + x] = src[(scr_h - 1 - y) * scr_w + x];
 }
 
 FxBool __stdcall fk_grLfbLock(GrLock_t type, GrBuffer_t buffer, GrLfbWriteMode_t mode,
@@ -296,7 +321,7 @@ FxBool __stdcall fk_grLfbLock(GrLock_t type, GrBuffer_t buffer, GrLfbWriteMode_t
     if (lfb_flipped)
         flip_copy(lfb_flip, back);
     info->lfbPtr = lfb_flipped ? lfb_flip : back;
-    info->strideInBytes = SCR_W * 2;
+    info->strideInBytes = scr_w * 2;
     info->writeMode = GR_LFBWRITEMODE_565;
     info->origin = (GrOriginLocation_t)st.origin;
     return FXTRUE;
@@ -472,7 +497,7 @@ void __stdcall fk_grDrawTriangle(const GrVertex *a, const GrVertex *b, const GrV
 
         x[i] = f2i(bits[GR_VERTEX_X_OFFSET]);
         y[i] = f2i(bits[GR_VERTEX_Y_OFFSET]);
-        if (x[i] < 0 || y[i] < 0 || x[i] > SCR_W || y[i] > SCR_H) {
+        if (x[i] < 0 || y[i] < 0 || x[i] > scr_w || y[i] > scr_h) {
             n_bad_tri++;
             return;
         }
@@ -508,8 +533,8 @@ void __stdcall fk_grDrawTriangle(const GrVertex *a, const GrVertex *b, const GrV
                 !inside(2 * x[1], 2 * y[1], 2 * x[2], 2 * y[2], sx, sy) ||
                 !inside(2 * x[2], 2 * y[2], 2 * x[0], 2 * y[0], sx, sy))
                 continue;
-            row = st.origin == GR_ORIGIN_LOWER_LEFT ? SCR_H - 1 - py : py;
-            back[row * SCR_W + px] = blend565(back[row * SCR_W + px], r, g, bl, al);
+            row = st.origin == GR_ORIGIN_LOWER_LEFT ? scr_h - 1 - py : py;
+            back[row * scr_w + px] = blend565(back[row * scr_w + px], r, g, bl, al);
         }
     }
 }

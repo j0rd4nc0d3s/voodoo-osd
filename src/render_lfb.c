@@ -32,6 +32,20 @@ static void fill(const surface_t *s, const vo_rect *r, int off, unsigned short c
     }
 }
 
+/* A write-only lock cannot blend: darken every other pixel instead. */
+static void stipple(const surface_t *s, const vo_rect *r)
+{
+    int x, y;
+
+    for (y = r->y0; y < r->y1 && y < s->h; y++) {
+        int row = s->flip ? s->h - 1 - y : y;
+        unsigned short *p = (unsigned short *)(s->base + (FxU32)row * s->stride);
+
+        for (x = r->x0 + ((r->x0 + y) & 1); x < r->x1 && x < s->w; x += 2)
+            p[x] = 0x0000;
+    }
+}
+
 int vo_lfb_draw(const vo_scene *scene, FxU32 w, FxU32 h)
 {
     GrLfbInfo_t info;
@@ -42,6 +56,9 @@ int vo_lfb_draw(const vo_scene *scene, FxU32 w, FxU32 h)
                 GR_LFBWRITEMODE_565, GR_ORIGIN_ANY, FXFALSE, &info))
         return 0;
     if (info.lfbPtr != NULL && info.writeMode == GR_LFBWRITEMODE_565) {
+        unsigned short color = (unsigned short)(((scene->rgb >> 8) & 0xF800UL) |
+                                                ((scene->rgb >> 5) & 0x07E0UL) |
+                                                ((scene->rgb >> 3) & 0x001FUL));
         int i;
 
         s.base = (char *)info.lfbPtr;
@@ -49,10 +66,13 @@ int vo_lfb_draw(const vo_scene *scene, FxU32 w, FxU32 h)
         s.w = (int)w;
         s.h = (int)h;
         s.flip = info.origin == GR_ORIGIN_LOWER_LEFT;
-        for (i = 0; i < scene->n; i++)          /* shadow first, then the text */
-            fill(&s, &scene->r[i], 1, 0x0000);
+        if (scene->background)
+            stipple(&s, &scene->box);
+        else
+            for (i = 0; i < scene->n; i++)      /* shadow first, then the text */
+                fill(&s, &scene->r[i], 1, 0x0000);
         for (i = 0; i < scene->n; i++)
-            fill(&s, &scene->r[i], 0, 0xFFFF);
+            fill(&s, &scene->r[i], 0, color);
     }
     (void)p_unlock(GR_LFB_WRITE_ONLY, GR_BUFFER_BACKBUFFER); /* nothing to do if it fails */
     return 1;

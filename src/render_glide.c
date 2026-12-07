@@ -48,15 +48,20 @@ typedef struct {
 
 typedef char vtx_matches_grvertex[sizeof(vtx_t) == sizeof(GrVertex) ? 1 : -1];
 
-/* IEEE 754 single precision of an integer below 2^24 (exact). */
-static FxU32 vo_f32(FxU32 v)
+/* IEEE 754 single precision of an integer below 2^24 (exact), 0 otherwise.
+ * It runs several times per rectangle: the top bit is found in five steps. */
+FxU32 vo_f32(FxU32 v)
 {
-    int e = 23;
+    FxU32 t = v;
+    int e = 0;
 
     if (v == 0 || v >= 0x1000000UL)
         return 0;
-    while ((v & (1UL << e)) == 0)
-        e--;
+    if (t >= 0x10000UL) { t >>= 16; e += 16; }
+    if (t >= 0x100UL) { t >>= 8; e += 8; }
+    if (t >= 0x10UL) { t >>= 4; e += 4; }
+    if (t >= 0x4UL) { t >>= 2; e += 2; }
+    if (t >= 0x2UL) e += 1;
     return ((FxU32)(e + 127) << 23) | ((v << (23 - e)) & 0x7FFFFFUL);
 }
 
@@ -107,34 +112,45 @@ static void setup(FxU32 w, FxU32 h)
     p.chroma(GR_CHROMAKEY_DISABLE);
 }
 
-/* Four corners of a rectangle with one color. */
-static void rect(int x0, int y0, int x1, int y1, FxU32 rgb, FxU32 alpha)
+/* The four corners of the rectangle being drawn. Static: the fields that never
+ * change stay zero and nothing is built per frame. */
+static vtx_t quad[4];
+
+/* Color of the rectangles that follow (converted once, not per vertex). */
+static void set_color(FxU32 rgb, FxU32 alpha)
 {
-    static vtx_t v[4];  /* static: no per-frame setup of the unused fields (zero) */
+    FxU32 r = vo_f32((rgb >> 16) & 0xFF), g = vo_f32((rgb >> 8) & 0xFF);
+    FxU32 b = vo_f32(rgb & 0xFF), a = vo_f32(alpha), one = vo_f32(1);
     int i;
 
     for (i = 0; i < 4; i++) {
-        v[i].x = vo_f32((FxU32)((i == 1 || i == 2) ? x1 : x0));
-        v[i].y = vo_f32((FxU32)(i >= 2 ? y1 : y0));
-        v[i].r = vo_f32((rgb >> 16) & 0xFF);
-        v[i].g = vo_f32((rgb >> 8) & 0xFF);
-        v[i].b = vo_f32(rgb & 0xFF);
-        v[i].a = vo_f32(alpha);
-        v[i].oow = vo_f32(1);
+        quad[i].r = r;
+        quad[i].g = g;
+        quad[i].b = b;
+        quad[i].a = a;
+        quad[i].oow = one;
     }
-    p.tri(&v[0], &v[1], &v[2]);
-    p.tri(&v[0], &v[2], &v[3]);
+}
+
+static void rect(int x0, int y0, int x1, int y1)
+{
+    quad[0].x = quad[3].x = vo_f32((FxU32)x0);
+    quad[1].x = quad[2].x = vo_f32((FxU32)x1);
+    quad[0].y = quad[1].y = vo_f32((FxU32)y0);
+    quad[2].y = quad[3].y = vo_f32((FxU32)y1);
+    p.tri(&quad[0], &quad[1], &quad[2]);
+    p.tri(&quad[0], &quad[2], &quad[3]);
 }
 
 static void text(const vo_scene *s, int off, int w, int h, FxU32 rgb)
 {
     int i;
 
+    set_color(rgb, 255);
     for (i = 0; i < s->n; i++) {
         int x1 = s->r[i].x1 + off, y1 = s->r[i].y1 + off;
 
-        rect(s->r[i].x0 + off, s->r[i].y0 + off, x1 < w ? x1 : w, y1 < h ? y1 : h,
-             rgb, 255);
+        rect(s->r[i].x0 + off, s->r[i].y0 + off, x1 < w ? x1 : w, y1 < h ? y1 : h);
     }
 }
 
@@ -144,7 +160,12 @@ void vo_glide_draw(const vo_scene *s, FxU32 w, FxU32 h)
         return;
     p.get(&saved.state);
     setup(w, h);
-    text(s, 1, (int)w, (int)h, 0x000000UL);     /* shadow first, then the text */
-    text(s, 0, (int)w, (int)h, 0xFFFFFFUL);
+    if (s->background) {
+        set_color(0x000000UL, VO_BG_ALPHA);
+        rect(s->box.x0, s->box.y0, s->box.x1, s->box.y1);
+    } else {
+        text(s, 1, (int)w, (int)h, 0x000000UL); /* shadow first, then the text */
+    }
+    text(s, 0, (int)w, (int)h, s->rgb);
     p.set(&saved.state);
 }

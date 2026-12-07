@@ -9,8 +9,9 @@
 /* ---- fakes for the Win32 / proxy services ---- */
 static DWORD fake_tick;
 DWORD GetTickCount(void) { return fake_tick; }
+static int ini_margin = -1000;      /* -1000 = not in the INI */
 UINT GetPrivateProfileIntA(const char *s, const char *k, int d, const char *f)
-{ (void)s; (void)k; (void)f; return (UINT)d; }
+{ (void)s; (void)f; return (UINT)(!strcmp(k, "margin") && ini_margin != -1000 ? ini_margin : d); }
 DWORD GetFileVersionInfoSizeA(LPSTR p, DWORD *h) { (void)p; (void)h; return 100; }
 BOOL GetFileVersionInfoA(LPSTR p, DWORD a, DWORD b, void *buf)
 {
@@ -31,9 +32,12 @@ SHORT GetAsyncKeyState(int vk) { return keys[vk & 255] ? (SHORT)0x8000 : 0; }
 BOOL QueryPerformanceFrequency(LARGE_INTEGER *f) { f->QuadPart = 1193182; return 1; }
 BOOL QueryPerformanceCounter(LARGE_INTEGER *c) { c->QuadPart = (long long)fake_tick * 1193; return 1; }
 void GlobalMemoryStatus(MEMORYSTATUS *m) { m->dwTotalPhys = 128u << 20; m->dwAvailPhys = 83u << 20; }
-static const char *ini_renderer = "lfb";
+static const char *ini_renderer = "lfb", *ini_corner = "tl", *ini_color = "white";
 DWORD GetPrivateProfileStringA(const char *s, const char *k, const char *d, char *o, DWORD n, const char *f)
-{ (void)s; (void)f; if (!strcmp(k, "renderer")) d = ini_renderer; strncpy(o, d, n - 1); o[n - 1] = 0; return (DWORD)strlen(o); }
+{ (void)s; (void)f; if (!strcmp(k, "renderer")) d = ini_renderer;
+  if (!strcmp(k, "corner")) d = ini_corner;
+  if (!strcmp(k, "color")) d = ini_color;
+  strncpy(o, d, n - 1); o[n - 1] = 0; return (DWORD)strlen(o); }
 
 /* ---- fake "real" Glide ---- */
 #define W 320
@@ -244,11 +248,79 @@ static void restart(const char *renderer, const char *miss1, const char *miss2)
     vo_overlay_init("x.ini", "x.dll");
 }
 
+static void test_f32(void)
+{
+    FxU32 v, bad = 0;
+
+    for (v = 0; v < 0x1000000UL; v += v < 70000 ? 1 : 997) {
+        float f = (float)v;
+        FxU32 bits;
+
+        memcpy(&bits, &f, sizeof bits);
+        if (vo_f32(v) != bits)
+            bad++;
+    }
+    CHECK(bad == 0);
+    CHECK(vo_f32(0xFFFFFF) == 0x4B7FFFFF && vo_f32(0x1000000UL) == 0);
+}
+
+static void test_style(void)
+{
+    char one[1][LINE_CHARS] = { "I" };
+    static vo_scene sc;
+    vo_style st = { 0, VO_TOP_LEFT, 2, 1, 0x00FF00 };
+    static const struct { int h, pct; } sizes[] = {
+        { 200, 100 }, { 480, 100 }, { 600, 100 }, { 768, 200 }, { 1024, 200 },
+        { 1200, 300 }, { 4000, 400 } };
+    int i, c;
+
+    for (i = 0; i < (int)(sizeof sizes / sizeof sizes[0]); i++)
+        CHECK(vo_auto_size(sizes[i].h) == sizes[i].pct);
+
+    /* every corner keeps the margin to its two edges; one 'I' is a 5x7 cell + padding */
+    for (c = 0; c < 4; c++) {
+        st.corner = c;
+        vo_scene_build(&sc, one, 1, &st, 640, 480);
+        CHECK(sc.background && sc.rgb == 0x00FF00 && sc.n > 0);
+        CHECK(sc.box.x1 - sc.box.x0 == 9 && sc.box.y1 - sc.box.y0 == 11);
+        CHECK((c & 1) ? sc.box.x1 == 638 : sc.box.x0 == 2);
+        CHECK((c & 2) ? sc.box.y1 == 478 : sc.box.y0 == 2);
+        for (i = 0; i < sc.n; i++)
+            CHECK(sc.r[i].x0 >= sc.box.x0 && sc.r[i].x1 <= sc.box.x1 &&
+                  sc.r[i].y0 >= sc.box.y0 && sc.r[i].y1 <= sc.box.y1);
+    }
+    /* automatic size follows the resolution (corner is still bottom right) */
+    vo_scene_build(&sc, one, 1, &st, 1024, 768);
+    CHECK(sc.box.x1 - sc.box.x0 == 18 && sc.box.x1 == 1022 && sc.box.y1 == 766);
+    /* a screen smaller than the text: clipped, never outside */
+    vo_scene_build(&sc, one, 1, &st, 6, 6);
+    CHECK(sc.box.x0 == 0 && sc.box.y0 == 0 && sc.box.x1 <= 6 && sc.box.y1 <= 6);
+    for (i = 0; i < sc.n; i++)
+        CHECK(sc.r[i].x1 <= 6 && sc.r[i].y1 <= 6);
+
+    ini_corner = "BR";
+    ini_color = "orange";
+    ini_margin = 10;
+    restart("auto", NULL, NULL);
+    CHECK(g.style.corner == VO_BOTTOM_RIGHT && g.style.rgb == 0xFF8000 && g.style.margin == 10);
+    CHECK(g.style.background == 1 && count("invalid") == 0);
+    ini_corner = "middle";
+    ini_color = "#123456";
+    ini_margin = -1;
+    restart("auto", NULL, NULL);
+    CHECK(g.style.corner == VO_TOP_LEFT && g.style.rgb == 0xFFFFFF && g.style.margin == 2);
+    CHECK(count("using the default for ") == 2 && count("margin out of range") == 1);
+    ini_corner = "tl";
+    ini_color = "white";
+    ini_margin = -1000;
+}
+
 static void test_renderers(void)
 {
     static const char *const bad[] = { "", "gl", "xlfb", "glide-and-more" };
     char full[MAX_LINES][LINE_CHARS];
     static vo_scene sc;
+    static const vo_style plain = { 100, VO_TOP_LEFT, 2, 0, 0xFFFFFF };
     int i, l;
     /* the longest lines the overlay can really build */
     static const char *const worst[] = {
@@ -258,7 +330,7 @@ static void test_renderers(void)
 
     for (i = 0; i < (int)(sizeof bad / sizeof bad[0]); i++) {
         restart(bad[i], NULL, NULL);
-        CHECK(g.renderer == R_GLIDE && count("invalid renderer") == 1);
+        CHECK(g.renderer == R_GLIDE && count("using the default for renderer") == 1);
     }
     restart("GLIDE", NULL, NULL);
     CHECK(g.renderer == R_GLIDE && count("invalid") == 0);
@@ -283,11 +355,11 @@ static void test_renderers(void)
     memset(full, 0, sizeof full);
     for (i = 0; i < (int)(sizeof worst / sizeof worst[0]); i++)
         strncpy(full[i], worst[i], LINE_CHARS - 1);
-    vo_scene_build(&sc, full, 7, 2, 2, 100, 640, 480);
+    vo_scene_build(&sc, full, 7, &plain, 640, 480);
     CHECK(sc.n > 100 && sc.n < VO_MAX_RECTS);
     for (i = 0; i < MAX_LINES; i++)         /* an impossible screen full of '#' */
         memset(full[i], '#', LINE_CHARS - 1);
-    vo_scene_build(&sc, full, MAX_LINES, 2, 2, 100, 640, 480);
+    vo_scene_build(&sc, full, MAX_LINES, &plain, 640, 480);
     CHECK(sc.n == VO_MAX_RECTS);
     restart("lfb", NULL, NULL);
 }
@@ -340,7 +412,8 @@ int main(void)
     CHECK(lit(250, 0, 70, 70) == 0);
 
     /* bigger text (150%) is taller and still confined to the top-left */
-    g.size = 150;
+    g.style.size = 150;
+    build_lines();
     memset(fb, 0, sizeof fb);
     run_frames(1, 10);
     CHECK(lit(0, 0, 200, 100) > 100);
@@ -352,7 +425,8 @@ int main(void)
             putchar('\n');
         }
     }
-    g.size = 0;
+    g.style.size = 0;
+    build_lines();
 
     /* without SLI the single board holds all the buffers */
     g.hw.SSTs[0].sstBoard.VoodooConfig.sliDetect = 0;
@@ -418,6 +492,8 @@ int main(void)
     CHECK(count("ab ") == 0);
     test_ab();
     test_ab_text();
+    test_f32();
+    test_style();
     test_renderers();
     printf(failed ? "%d FAILED\n" : "all overlay tests passed\n", failed);
     return failed != 0;
