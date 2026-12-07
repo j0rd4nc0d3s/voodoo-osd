@@ -35,7 +35,7 @@
 
 ## Contents
 
-[Features](#features) · [Install](#installation) · [Using it](#using-it) · [Configuration](#configuration-glideovlini) · [Verify a download](#verifying-a-download) · [Compatibility](#compatibility) · [Building](#building) · [Security](#security) · [Español](#resumen-en-español)
+[Features](#features) · [Install](#installation) · [Using it](#using-it) · [Cost](#measuring-the-overlays-cost) · [Configuration](#configuration-glideovlini) · [Verify a download](#verifying-a-download) · [Compatibility](#compatibility) · [Building](#building) · [Security](#security) · [Español](#resumen-en-español)
 
 ## Features
 
@@ -75,6 +75,7 @@ Delete `glide2x.dll`, `glideovl.ini` and `glideovl.log` from the game folder. No
 | Key | Action |
 |-----|--------|
 | **Alt + R** | Show / hide the overlay (any Alt key; configurable) |
+| **Shift + 1** | A/B mode: switch between *overlay drawn* and *measure only* ([cost](#measuring-the-overlays-cost)) |
 
 When the overlay is hidden it draws nothing at all.
 
@@ -107,6 +108,29 @@ exports missing: 0
 overlay: hooks installed
 ```
 
+## Measuring the overlay's cost
+
+**Shift + 1** switches between *overlay drawn* and *measure only*: frames are still counted and timed, but nothing is drawn (there is no on-screen indicator, because drawing one would cost what is being measured). Once you have used it, `glideovl.log` gets one line per stretch and, when the game closes, the comparison. An example of the format (illustrative numbers):
+
+```
+ab segment 1 (overlay): 30.0 s, 1650 frames, fps 55.0, frame ms avg 18.18 worst 41.2
+ab segment 2 (measure only): 30.0 s, 1710 frames, fps 57.0, frame ms avg 17.54 worst 39.8
+ab total (overlay): 30.0 s, 1650 frames, fps 55.0, frame ms avg 18.18 worst 41.2
+ab total (measure only): 30.0 s, 1710 frames, fps 57.0, frame ms avg 17.54 worst 39.8
+ab overlay cost: +0.64 ms/frame (+3.6% frame time)
+```
+
+The percentage is the extra frame time relative to *measure only*.
+
+For numbers you can trust:
+
+- **Turn vsync off** (for Glide: `SET FX_GLIDE_SWAPINTERVAL=0` in `C:\AUTOEXEC.BAT`, then reboot; also the game's own option). With vsync the frame time moves in refresh steps, so the cost looks like zero or like a whole step. The log adds a note when the game itself asks to wait.
+- Use something **repeatable** (a timedemo or a replay). Run the same demo once drawn and once in measure-only mode, pressing Shift + 1 between runs, not in the middle of one.
+- The log also times whatever happens between runs (menus, console), and those frames are much cheaper or dearer than the demo's. If the game reports its own timedemo FPS, **compare those two figures**; otherwise switch modes right before and after the part you repeat and compare the `ab segment` lines.
+- Gaps of 1 second or more (level loads, Alt+Tab) are left out.
+- It measures the cost of **drawing**. The proxy still counts and forwards in both modes; to compare with no proxy at all, remove the DLL and use the game's own timedemo figure.
+- The comparison covers one Glide window: a game that reopens it (resolution change) starts a new one. Hiding the overlay with Alt + R also counts as *not drawn*.
+
 ## Configuration (`glideovl.ini`)
 
 All keys are optional. The file is read once, when the game starts.
@@ -120,6 +144,7 @@ All keys are optional. The file is read once, when the game starts.
 | `[overlay] start_visible` | `1` | `0` = start hidden (use the hotkey to show it) |
 | `[overlay] hotkey_key` | `R` | A letter, a digit, `F1`…`F12`, or `none` to disable the hotkey |
 | `[overlay] hotkey_alt` | `1` | `1` = either Alt key, `2` = left Alt only (Windows 9x may not tell them apart), `0` = the key alone |
+| `[overlay] ab_key` · `ab_shift` · `ab_alt` | `1` · `1` · `0` | A/B mode hotkey: key (as `hotkey_key`), require Shift, require Alt (as `hotkey_alt`). The game receives the keys too |
 | `[overlay] fps` · `frametime` · `info` · `resolution` · `memory` · `ram` | `1` | Show or hide each group of lines |
 
 ## Verifying a download
@@ -172,6 +197,6 @@ The DLL lives inside the process of a game, so it is written defensively (bounde
 `voodoo-osd` es un `glide2x.dll` proxy para Windows 98 que muestra un overlay con FPS, tiempo de frame, versión de Glide, tarjeta (Voodoo/Voodoo2, memoria y SLI), resolución, memoria de texturas y de framebuffer, y RAM, en juegos con Glide 2.x. **Estado: en desarrollo; ya está publicada la primera release, v0.1.0.**
 
 - **Instalación:** copia `glide2x.dll` y `glideovl.ini` a la carpeta del juego, junto al `.exe`. **Nunca** sustituyas la `glide2x.dll` de `C:\WINDOWS\SYSTEM`.
-- **Uso:** **Alt + R** muestra u oculta el overlay. Todo se configura en `glideovl.ini` (qué líneas, tamaño del texto, la tecla, o `enabled=0` para desactivarlo).
+- **Uso:** **Alt + R** muestra u oculta el overlay y **Shift + 1** compara con y sin dibujarlo (el coste queda en `glideovl.log`). Todo se configura en `glideovl.ini` (qué líneas, tamaño del texto, la tecla, o `enabled=0` para desactivarlo).
 - **Desinstalación:** borra esos ficheros (y `glideovl.log`) de la carpeta del juego.
 - **Verificación:** `sha256sum -c SHA256SUMS` y `gh attestation verify <zip> --repo j0rd4nc0d3s/voodoo-osd`. Descarga solo desde la página de Releases: una DLL proxy puede dar falsos positivos en el antivirus, y la verificación es la forma de comprobar que el fichero es el legítimo.

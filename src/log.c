@@ -15,7 +15,7 @@ void vo_log_open(const char *path)
     if (h == INVALID_HANDLE_VALUE)
         return;
     size = GetFileSize(h, NULL);
-    if (size == 0xFFFFFFFFUL || size >= VO_LOG_MAX_BYTES) {
+    if (size == 0xFFFFFFFFUL || size >= VO_LOG_MAX_BYTES - VO_LOG_HEADROOM) {
         /* too big (or unknown): start over so the log never grows unbounded */
         if (SetFilePointer(h, 0, NULL, FILE_BEGIN) == 0xFFFFFFFFUL ||
             !SetEndOfFile(h)) {

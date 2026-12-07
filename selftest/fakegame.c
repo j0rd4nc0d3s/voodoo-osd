@@ -1,12 +1,23 @@
 /* voodoo-osd self-test - a minimal Glide "game". Loads the glide2x.dll next to the
  * executable (the proxy), calls every stubbed export once, opens Glide, swaps
- * SELFTEST_FRAMES times and exits. Exit code 0 = everything was forwarded. */
+ * SELFTEST_FRAMES times and exits. At the frames SELFTEST_AB1 and SELFTEST_AB2
+ * (0 = never) it presses Shift+1, held for KEY_FRAMES frames. Exit code 0 = everything was forwarded. */
 #include "fakeutil.h"
 #include <glide.h>
 #define FK_WANT_NAMES
 #include "fake_table.h"
 
 #define BG_COLOR 0x0010          /* dark blue: both the white text and its black shadow show */
+
+#define KEY_FRAMES 8
+
+static void shift_1(int down)
+{
+    DWORD up = down ? 0 : KEYEVENTF_KEYUP;
+
+    keybd_event(VK_SHIFT, 0, up, 0);
+    keybd_event('1', 0, up, 0);
+}
 
 /* Calls a stdcall function with 'n' bytes of zeroed-or-junk arguments. */
 extern unsigned long call_stub(void *fn, unsigned n);
@@ -44,7 +55,7 @@ static int run(void)
     HMODULE dll;
     DWORD n;
     unsigned i;
-    unsigned long frames, f;
+    unsigned long frames, f, ab1, ab2;
     GrHwConfiguration hw;
     GrTexInfo ti;
     unsigned char *p;
@@ -95,6 +106,8 @@ static int run(void)
     *(void **)&dllevel = need(dll, "_grTexDownloadMipMapLevel@32");
 
     frames = env_num("SELFTEST_FRAMES", 100);
+    ab1 = env_num("SELFTEST_AB1", 0);
+    ab2 = env_num("SELFTEST_AB2", 0);
     init();
     if (!query(&hw))
         return 6;
@@ -107,6 +120,10 @@ static int run(void)
     dlmip(0, 0, 0, &ti);
     dllevel(1, 0, 0, 0, 0, 0, 0, NULL);
     for (f = 0; f < frames; f++) {
+        if ((ab1 != 0 && f == ab1) || (ab2 != 0 && f == ab2))
+            shift_1(1);
+        if ((ab1 != 0 && f == ab1 + KEY_FRAMES) || (ab2 != 0 && f == ab2 + KEY_FRAMES))
+            shift_1(0);
         clear(BG_COLOR, 0, 0);
         swap(0);
     }

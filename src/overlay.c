@@ -4,6 +4,7 @@
  *   grSstSelect           remember which board is in use
  *   grSstWinOpen/Close    window state and screen size
  *   grTexDownload*        track the highest texture address written per TMU
+ * A/B mode (Shift+1) switches between drawing and only measuring; see "A/B" below.
  * If a needed function is missing or the INI disables it, nothing is hooked. */
 #include "vo.h"
 #include <glide.h>
@@ -30,6 +31,13 @@ typedef FxU32  (FX_CALL *fn_dim)(void);
 #define LINE_CHARS 40
 #define UPDATE_MS 500UL
 #define MAX_LOCK_FAILURES 3
+#define PAUSE_10 10000UL       /* A/B ignores gaps of 1 s or more (level loads, Alt+Tab) */
+
+enum { AB_OFF = -1, AB_MEASURE = 0, AB_DRAWN = 1 };  /* what a frame did */
+
+typedef struct {
+    unsigned long frames, ms, ticks, worst10;   /* ticks: remainder below 1 ms */
+} ab_acc_t;
 
 static struct {
     fn_swap swap;
@@ -56,8 +64,20 @@ static struct {
     int hot_down;
     DWORD hot_last;
 
+    /* A/B mode */
+    int ab_vk, ab_alt_vk, ab_shift, ab_down;
+    int ab_used;               /* Shift+1 pressed at least once: log the segments */
+    int ab_vsync;              /* the game asked grBufferSwap to wait for vsync */
+    int measure_only;
+    int ab_last;               /* what the previous swap did: AB_* */
+    int ab_seg_mode;           /* AB_* of the open segment */
+    unsigned long ab_seg_no;
+    ab_acc_t ab_seg;
+    ab_acc_t ab_tot[2];        /* indexed by AB_MEASURE / AB_DRAWN */
+
     /* frame timing (QueryPerformanceCounter, 32-bit math only) */
     unsigned long qpc_div;     /* counter units per 0.1 ms; 0 = unavailable */
+    unsigned long qpc_ms;      /* counter units per ms (finer: used by A/B) */
     LARGE_INTEGER prev;
     int prev_ok;
     unsigned long win_worst10; /* worst frame in the current window, 0.1 ms */
@@ -376,23 +396,172 @@ static void draw_overlay(void)
     g.unlock(GR_LFB_WRITE_ONLY, GR_BUFFER_BACKBUFFER);
 }
 
-/* ---- hooks ---- */
+/* ---- A/B: what does drawing cost? ----
+ * The time from one grBufferSwap to the next belongs to what the earlier one did
+ * (drew or not). A segment is a run of frames in the same mode. */
 
-static void poll_hotkey(DWORD now)
+static void cat_fixed2(char *d, unsigned sz, unsigned long v100)
 {
-    int down;
-
-    if (g.hot_vk == 0 || now - g.hot_last < 30UL)
-        return;
-    g.hot_last = now;
-    down = (GetAsyncKeyState(g.hot_vk) & 0x8000) != 0;
-    if (down && g.hot_alt_vk != 0)
-        down = (GetAsyncKeyState(g.hot_alt_vk) & 0x8000) != 0;
-    if (down && !g.hot_down)
-        g.visible = !g.visible;
-    g.hot_down = down;
+    cat_u(d, sz, v100 / 100UL);
+    vo_strlcat(d, sz, ".");
+    cat_u(d, sz, v100 / 10UL % 10UL);
+    cat_u(d, sz, v100 % 10UL);
 }
 
+/* Average frame time in microseconds; frames must not be 0. */
+static unsigned long ab_avg_us(const ab_acc_t *a)
+{
+    unsigned long f = a->frames, m = a->ms;
+
+    while (m > 4000000UL) {      /* keep m * 1000 inside 32 bits */
+        f /= 2;
+        m /= 2;
+    }
+    return f != 0 ? m * 1000UL / f : 0;
+}
+
+static void ab_reset(ab_acc_t *a)
+{
+    a->frames = a->ms = a->ticks = a->worst10 = 0;
+}
+
+static unsigned long ab_ticks_to_t10(unsigned long ticks)   /* 0.1 ms, no overflow */
+{
+    return ticks / g.qpc_ms * 10UL + ticks % g.qpc_ms * 10UL / g.qpc_ms;
+}
+
+static void ab_add(ab_acc_t *a, unsigned long ticks, unsigned long t10)
+{
+    a->frames++;
+    a->ticks += ticks;
+    a->ms += a->ticks / g.qpc_ms;
+    a->ticks %= g.qpc_ms;
+    if (t10 > a->worst10)
+        a->worst10 = t10;
+}
+
+/* "<what>12.3 s, 740 frames, fps 60.1, frame ms avg 16.63 worst 33.4" */
+static void ab_log_acc(const char *what, const ab_acc_t *a)
+{
+    char t[128];
+    unsigned long f = a->frames, m = a->ms;
+
+    while (f > 400000UL) {
+        f /= 2;
+        m /= 2;
+    }
+    t[0] = '\0';
+    cat_fixed1(t, sizeof t, a->ms / 100UL);
+    vo_strlcat(t, sizeof t, " s, ");
+    cat_u(t, sizeof t, a->frames);
+    vo_strlcat(t, sizeof t, " frames, fps ");
+    cat_fixed1(t, sizeof t, m != 0 ? f * 10000UL / m : 0);
+    vo_strlcat(t, sizeof t, ", frame ms avg ");
+    cat_fixed2(t, sizeof t, (ab_avg_us(a) + 5UL) / 10UL);
+    vo_strlcat(t, sizeof t, " worst ");
+    cat_fixed1(t, sizeof t, a->worst10);
+    vo_log_s(what, t);
+}
+
+/* Closes the open segment; returns 1 if a line was written. */
+static int ab_end_segment(void)
+{
+    int wrote = 0;
+
+    if (g.ab_used && g.ab_seg.frames != 0) {
+        char t[64];
+
+        vo_strlcpy(t, sizeof t, "ab segment ");
+        cat_u(t, sizeof t, ++g.ab_seg_no);
+        vo_strlcat(t, sizeof t, g.ab_seg_mode == AB_DRAWN ? " (overlay): "
+                                                          : " (measure only): ");
+        ab_log_acc(t, &g.ab_seg);
+        wrote = 1;
+    }
+    ab_reset(&g.ab_seg);
+    return wrote;
+}
+
+static void ab_compare(void)
+{
+    const ab_acc_t *on = &g.ab_tot[AB_DRAWN];
+    const ab_acc_t *off = &g.ab_tot[AB_MEASURE];
+    unsigned long a, b, diff;
+    const char *sign;
+    char t[96];
+
+    if (!g.ab_used || (on->frames == 0 && off->frames == 0))
+        return;
+    if (on->frames != 0)
+        ab_log_acc("ab total (overlay): ", on);
+    if (off->frames != 0)
+        ab_log_acc("ab total (measure only): ", off);
+    a = ab_avg_us(on);
+    b = ab_avg_us(off);
+    if (a == 0 || b == 0) {
+        vo_log("ab: no comparison, both modes are needed");
+        return;
+    }
+    sign = a >= b ? "+" : "-";
+    diff = a >= b ? a - b : b - a;
+    if (diff > 1000000UL)
+        diff = 1000000UL;
+    vo_strlcpy(t, sizeof t, sign);
+    cat_fixed2(t, sizeof t, (diff + 5UL) / 10UL);
+    vo_strlcat(t, sizeof t, " ms/frame (");
+    vo_strlcat(t, sizeof t, sign);
+    cat_fixed1(t, sizeof t, diff * 1000UL / b);
+    vo_strlcat(t, sizeof t, "% frame time)");
+    vo_log_s("ab overlay cost: ", t);
+    if (g.ab_vsync)
+        vo_log("ab note: the game waits for vsync, which can hide or inflate the cost");
+}
+
+/* End of a window: last segment, comparison, and start from zero. */
+static void ab_finish(void)
+{
+    ab_end_segment();
+    ab_compare();
+    ab_reset(&g.ab_tot[AB_MEASURE]);
+    ab_reset(&g.ab_tot[AB_DRAWN]);
+    g.ab_seg_no = 0;
+    g.ab_last = AB_OFF;
+    g.ab_vsync = 0;
+}
+
+/* ---- hooks ---- */
+
+/* 1 on the press edge of key (+ optional Alt and/or Shift). */
+static int key_pressed(int vk, int alt_vk, int shift, int *was_down)
+{
+    int down, edge;
+
+    if (vk == 0)
+        return 0;
+    down = (GetAsyncKeyState(vk) & 0x8000) != 0;
+    if (down && alt_vk != 0)
+        down = (GetAsyncKeyState(alt_vk) & 0x8000) != 0;
+    if (down && shift)
+        down = (GetAsyncKeyState(VK_SHIFT) & 0x8000) != 0;
+    edge = down && !*was_down;
+    *was_down = down;
+    return edge;
+}
+
+static void poll_hotkeys(DWORD now)
+{
+    if (now - g.hot_last < 30UL)
+        return;
+    g.hot_last = now;
+    if (key_pressed(g.hot_vk, g.hot_alt_vk, 0, &g.hot_down))
+        g.visible = !g.visible;
+    if (key_pressed(g.ab_vk, g.ab_alt_vk, g.ab_shift, &g.ab_down)) {
+        g.measure_only = !g.measure_only;
+        g.ab_used = 1;
+    }
+}
+
+/* Records the frame that just ended. */
 static void note_frame_time(void)
 {
     LARGE_INTEGER q;
@@ -400,10 +569,19 @@ static void note_frame_time(void)
     if (g.qpc_div == 0 || !QueryPerformanceCounter(&q))
         return;
     if (g.prev_ok) {
-        unsigned long t10 = (unsigned long)(q.LowPart - g.prev.LowPart) / g.qpc_div;
+        unsigned long ticks = (unsigned long)(q.LowPart - g.prev.LowPart);
+        unsigned long t10 = ticks / g.qpc_div;
 
         if (t10 > g.win_worst10)
             g.win_worst10 = t10;
+        if (g.ab_vk != 0 && g.ab_last != AB_OFF) {
+            unsigned long ab10 = ab_ticks_to_t10(ticks);
+
+            if (ab10 < PAUSE_10) {
+                ab_add(&g.ab_seg, ticks, ab10);
+                ab_add(&g.ab_tot[g.ab_last], ticks, ab10);
+            }
+        }
     }
     g.prev = q;
     g.prev_ok = 1;
@@ -442,13 +620,28 @@ static void FX_CALL hk_swap(int interval)
     if (g.open) {
         DWORD now = GetTickCount();
         DWORD el = now - g.t0;
+        int draw;
 
         g.frames++;
         note_frame_time();
-        poll_hotkey(now);
+        poll_hotkeys(now);
         if (el >= UPDATE_MS)
             update_window(now, el);
-        if (g.visible)
+        draw = g.visible && !g.measure_only && g.lock_failures < MAX_LOCK_FAILURES;
+        if (g.ab_vk != 0 && g.nlines != 0) {    /* no text yet: nothing to compare */
+            int mode = draw ? AB_DRAWN : AB_MEASURE;
+            int wrote = 0;
+
+            if (interval > 0)
+                g.ab_vsync = 1;
+            if (mode != g.ab_seg_mode) {
+                wrote = ab_end_segment();
+                g.ab_seg_mode = mode;
+            }
+            /* writing the log takes time: leave the frame that contains it out */
+            g.ab_last = wrote ? AB_OFF : mode;
+        }
+        if (draw)
             draw_overlay();
     }
     g.swap(interval);
@@ -497,6 +690,7 @@ static FxBool FX_CALL hk_winopen(FxU32 hwnd, GrScreenResolution_t res,
         g.prev_ok = 0;
         g.win_worst10 = 0;
         g.nlines = 0;
+        g.ab_last = AB_OFF;
         g.open = 1;
         vo_log_n("overlay: window open, width ", g.w);
         vo_log_n("overlay: window open, height ", g.h);
@@ -536,12 +730,15 @@ static void log_summary(void)
 
 void vo_overlay_shutdown(void)
 {
-    if (g.swap != NULL)
+    if (g.swap != NULL) {
+        ab_finish();
         log_summary();
+    }
 }
 
 static void FX_CALL hk_winclose(void)
 {
+    ab_finish();
     log_summary();
     g.open = 0;
     g.winclose();
@@ -619,6 +816,25 @@ static void read_version(const char *path)
     cat_u(g.version, sizeof g.version, LOWORD(ff->dwFileVersionLS));
 }
 
+/* [overlay] <key_name>/<alt_name> -> virtual keys; *vk = 0 disables the hotkey. */
+static void read_hotkey(const char *ini, const char *key_name, const char *alt_name,
+                        const char *def, int def_alt, int *vk, int *alt_vk)
+{
+    char key[16];
+    DWORD n = GetPrivateProfileStringA("overlay", key_name, def, key, sizeof key, ini);
+
+    *vk = n < sizeof key - 1 ? parse_key(key) : 0;
+    *alt_vk = 0;
+    if (*vk != 0) {
+        UINT alt = GetPrivateProfileIntA("overlay", alt_name, def_alt, ini);
+
+        /* 1 = either Alt key, 2 = left Alt only (Windows 9x may not tell them apart) */
+        *alt_vk = alt == 1 ? VK_MENU : (alt == 2 ? VK_LMENU : 0);
+    } else if (key[0] != '\0' && !(key[0] == 'N' || key[0] == 'n')) {
+        vo_log_s("overlay: invalid key, hotkey disabled: ", key_name);
+    }
+}
+
 void vo_overlay_init(const char *ini, const char *real_dll_path)
 {
     UINT v;
@@ -637,30 +853,28 @@ void vo_overlay_init(const char *ini, const char *real_dll_path)
     g.show_ram = GetPrivateProfileIntA("overlay", "ram", 1, ini) != 0;
     g.visible = GetPrivateProfileIntA("overlay", "start_visible", 1, ini) != 0;
 
-    {
-        char key[16];
-        DWORD n = GetPrivateProfileStringA("overlay", "hotkey_key", "R", key,
-                                           sizeof key, ini);
-
-        g.hot_vk = n < sizeof key - 1 ? parse_key(key) : 0;
-        if (g.hot_vk != 0) {
-            UINT alt = GetPrivateProfileIntA("overlay", "hotkey_alt", 1, ini);
-
-            /* 1 = either Alt key, 2 = left Alt only (Windows 9x may not tell them apart) */
-            g.hot_alt_vk = alt == 1 ? VK_MENU : (alt == 2 ? VK_LMENU : 0);
-        } else if (key[0] != '\0' && !(key[0] == 'N' || key[0] == 'n')) {
-            vo_log("overlay: invalid hotkey_key, hotkey disabled");
-        }
+    read_hotkey(ini, "hotkey_key", "hotkey_alt", "R", 1, &g.hot_vk, &g.hot_alt_vk);
+    read_hotkey(ini, "ab_key", "ab_alt", "1", 0, &g.ab_vk, &g.ab_alt_vk);
+    g.ab_shift = GetPrivateProfileIntA("overlay", "ab_shift", 1, ini) != 0;
+    if (g.ab_vk != 0 && g.ab_vk == g.hot_vk && g.ab_alt_vk == g.hot_alt_vk && !g.ab_shift) {
+        vo_log("overlay: ab_key is the same as hotkey_key, A/B disabled");
+        g.ab_vk = 0;
     }
+    g.ab_last = AB_OFF;
+    g.ab_seg_mode = AB_OFF;
     g.fps_min10 = 0xFFFFFFFFUL;
     {
         LARGE_INTEGER f;
 
-        if (QueryPerformanceFrequency(&f) && f.HighPart == 0)
+        if (QueryPerformanceFrequency(&f) && f.HighPart == 0) {
             g.qpc_div = f.LowPart / 10000UL;   /* counter units per 0.1 ms */
+            g.qpc_ms = f.LowPart / 1000UL;
+        }
         if (g.qpc_div == 0)
-            vo_log("overlay: no usable high-resolution timer; worst frame disabled");
+            vo_log("overlay: no usable high-resolution timer; worst frame and A/B disabled");
     }
+    if (g.qpc_div == 0)
+        g.ab_vk = 0;
 
     g.swap = (fn_swap)vo_real_proc("_grBufferSwap@4");
     g.query = (fn_query)vo_real_proc("_grSstQueryHardware@4");
