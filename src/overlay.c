@@ -1,25 +1,9 @@
-/* voodoo-osd - on-screen stats. Hooks a handful of Glide 2.x exports:
- *   grBufferSwap          count frames, draw the text into the back buffer
- *   grSstQueryHardware    remember board type, RAM and SLI flag reported to the game
- *   grSstSelect           remember which board is in use
- *   grSstWinOpen/Close    window state and screen size
- *   grTexDownload*        track the highest texture address written per TMU
- * A/B mode (Shift+1) switches between drawing and only measuring; see "A/B" below.
- * If a needed function is missing or the INI disables it, nothing is hooked. */
-#include "vo_draw.h"
-
-typedef void   (FX_CALL *fn_swap)(int);
-typedef FxBool (FX_CALL *fn_query)(GrHwConfiguration *);
-typedef void   (FX_CALL *fn_select)(int);
-typedef FxBool (FX_CALL *fn_winopen)(FxU32, GrScreenResolution_t, GrScreenRefresh_t,
-                                     GrColorFormat_t, GrOriginLocation_t, int, int);
-typedef void   (FX_CALL *fn_winclose)(void);
-typedef void   (FX_CALL *fn_dlmip)(GrChipID_t, FxU32, FxU32, GrTexInfo *);
-typedef void   (FX_CALL *fn_dllevel)(GrChipID_t, FxU32, GrLOD_t, GrLOD_t,
-                                     GrAspectRatio_t, GrTextureFormat_t, FxU32, void *);
-typedef FxU32  (FX_CALL *fn_memreq)(FxU32, GrTexInfo *);
-typedef FxU32  (FX_CALL *fn_calc)(GrLOD_t, GrLOD_t, GrAspectRatio_t, GrTextureFormat_t);
-typedef FxU32  (FX_CALL *fn_dim)(void);
+/* voodoo-osd - on-screen stats, common to Glide 2.x and 3.x. The API layer
+ * (src/api2.c, src/api3.c) hooks Glide and tells this file what happened.
+ * Every board (or Glide 3 context) keeps its own window, timing and text, so the
+ * overlay follows the one in use.
+ * A/B mode (Shift+1) switches between drawing and only measuring; see "A/B" below. */
+#include "vo_core.h"
 
 #define MAX_LINES 8
 #define LINE_CHARS VO_LINE_CHARS
@@ -35,21 +19,33 @@ typedef struct {
     unsigned long frames, ms, ticks, worst10;   /* ticks: remainder below 1 ms */
 } ab_acc_t;
 
-static struct {
-    fn_swap swap;
-    fn_query query;
-    fn_select select;
-    fn_winopen winopen;
-    fn_winclose winclose;
-    fn_dlmip dlmip;
-    fn_dllevel dllevel;
-    fn_memreq memreq;
-    fn_calc calc;
-    fn_dim width;
-    fn_dim height;
+typedef struct {
+    int open;
+    FxU32 w, h;
+    unsigned long fb_used;     /* bytes taken by color + aux buffers */
+    FxU32 tex_top[VO_TMUS];
+    int refresh_hz;            /* 0 = unknown */
+    int lfb_ok;
+    vo_card card;
 
-    int renderer;              /* R_GLIDE or R_LFB once initialised */
+    DWORD t0;
+    unsigned long frames;
+    unsigned long fps10;
+    LARGE_INTEGER prev;
+    int prev_ok;
+    unsigned long win_worst10; /* worst frame in the current window, 0.1 ms */
+    unsigned long show_worst10;
+    unsigned long frame10;     /* average frame time, 0.1 ms */
+
+    char line[MAX_LINES][LINE_CHARS];
+    int nlines;
+    int lock_failures;
     vo_scene scene;            /* rebuilt with the text, drawn every frame */
+} win_t;
+
+static struct {
+    int active;                /* hooks are in place */
+    int renderer;              /* R_GLIDE or R_LFB once initialised */
     vo_style style;            /* size, corner, margin, background, color */
     int show_fps, show_frame, show_info, show_res, show_mem, show_ram;
 
@@ -74,35 +70,17 @@ static struct {
     /* frame timing (QueryPerformanceCounter, 32-bit math only) */
     unsigned long qpc_div;     /* counter units per 0.1 ms; 0 = unavailable */
     unsigned long qpc_ms;      /* counter units per ms (finer: used by A/B) */
-    LARGE_INTEGER prev;
-    int prev_ok;
-    unsigned long win_worst10; /* worst frame in the current window, 0.1 ms */
-    unsigned long show_worst10;
-    unsigned long frame10;     /* average frame time, 0.1 ms */
 
-    int refresh_hz;            /* 0 = unknown */
     unsigned long ram_total_mb, ram_used_mb;
 
     /* session summary for the log */
     unsigned long tot_frames, tot_ms, fps_min10, fps_max10, worst_all10;
     int summarized;
 
-    GrHwConfiguration hw;
-    int have_hw;
-    int board;
     char version[24];
 
-    int open;
-    FxU32 w, h;
-    unsigned long fb_used;     /* bytes taken by color + aux buffers */
-    FxU32 tex_top[GLIDE_NUM_TMU];
-
-    DWORD t0;
-    unsigned long frames;
-    unsigned long fps10;
-    char line[MAX_LINES][LINE_CHARS];
-    int nlines;
-    int lock_failures;
+    int slot;
+    win_t win[VO_BOARDS];
 } g;
 
 /* ---- tiny text builders (bounded) ---- */
@@ -134,143 +112,61 @@ static unsigned long bytes_to_tenths_mb(unsigned long b)
 
 /* ---- statistics text ---- */
 
-static const char *board_name(GrSstType t)
+static void add_line(win_t *v, const char *s)
 {
-    switch (t) {
-    case GR_SSTTYPE_VOODOO:  return "VOODOO";
-    case GR_SSTTYPE_SST96:   return "VOODOO RUSH";
-    case GR_SSTTYPE_AT3D:    return "AT3D";
-    case GR_SSTTYPE_Voodoo2: return "VOODOO2";
-    default:                 return "UNKNOWN";
-    }
+    if (v->nlines < MAX_LINES)
+        vo_strlcpy(v->line[v->nlines++], LINE_CHARS, s);
 }
 
-static void tex_and_fb_ram(int *fb_mb, int *tex_mb)
+static void build_lines(win_t *v)
 {
-    int b = g.board;
-
-    *fb_mb = 0;
-    *tex_mb = 0;
-    if (!g.have_hw || b < 0 || b >= g.hw.num_sst || b >= MAX_NUM_SST)
-        return;
-    switch (g.hw.SSTs[b].type) {
-    case GR_SSTTYPE_VOODOO:
-    case GR_SSTTYPE_Voodoo2: {
-        const GrVoodooConfig_t *v = &g.hw.SSTs[b].sstBoard.VoodooConfig;
-        int i;
-
-        *fb_mb = v->fbRam;
-        for (i = 0; i < v->nTexelfx && i < GLIDE_NUM_TMU; i++)
-            *tex_mb += v->tmuConfig[i].tmuRam;
-        break;
-    }
-    case GR_SSTTYPE_SST96: {
-        const GrSst96Config_t *v = &g.hw.SSTs[b].sstBoard.SST96Config;
-
-        *fb_mb = v->fbRam;
-        *tex_mb = v->tmuConfig.tmuRam;
-        break;
-    }
-    default:
-        break;
-    }
-}
-
-/* In SLI each board renders alternate scan lines, so it holds only half of the buffers. */
-static unsigned long fb_used_per_board(void)
-{
-    int b = g.board;
-    unsigned long used = g.fb_used;
-
-    if (g.have_hw && b >= 0 && b < g.hw.num_sst && b < MAX_NUM_SST &&
-        (g.hw.SSTs[b].type == GR_SSTTYPE_VOODOO || g.hw.SSTs[b].type == GR_SSTTYPE_Voodoo2) &&
-        g.hw.SSTs[b].sstBoard.VoodooConfig.sliDetect)
-        used = (used + 1UL) / 2UL;
-    return used;
-}
-
-static void add_line(const char *s)
-{
-    if (g.nlines < MAX_LINES)
-        vo_strlcpy(g.line[g.nlines++], LINE_CHARS, s);
-}
-
-static int refresh_to_hz(GrScreenRefresh_t r)
-{
-    static const unsigned char hz[9] = { 60, 70, 72, 75, 80, 90, 100, 85, 120 };
-
-    return (r >= 0 && r < 9) ? hz[r] : 0;
-}
-
-static void build_scene(void)
-{
-    vo_scene_build(&g.scene, g.line, g.nlines, &g.style, (int)g.w, (int)g.h);
-}
-
-static void build_lines(void)
-{
-    int b = g.board;
+    const vo_card *c = &v->card;
     char t[LINE_CHARS];
 
-    g.nlines = 0;
+    v->nlines = 0;
     if (g.show_fps) {
         vo_strlcpy(t, sizeof t, "FPS ");
-        cat_fixed1(t, sizeof t, g.fps10);
-        add_line(t);
+        cat_fixed1(t, sizeof t, v->fps10);
+        add_line(v, t);
     }
     if (g.show_frame) {
         vo_strlcpy(t, sizeof t, "FRAME ");
-        cat_fixed1(t, sizeof t, g.frame10);
+        cat_fixed1(t, sizeof t, v->frame10);
         if (g.qpc_div != 0) {
             vo_strlcat(t, sizeof t, " MAX ");
-            cat_fixed1(t, sizeof t, g.show_worst10 > 99999UL ? 99999UL : g.show_worst10);
+            cat_fixed1(t, sizeof t, v->show_worst10 > 99999UL ? 99999UL : v->show_worst10);
         }
         vo_strlcat(t, sizeof t, " MS");
-        add_line(t);
+        add_line(v, t);
     }
     if (g.show_info) {
         vo_strlcpy(t, sizeof t, "GLIDE ");
-        vo_strlcat(t, sizeof t, g.version[0] != '\0' ? g.version : "2.X");
-        add_line(t);
-        if (g.have_hw && b >= 0 && b < g.hw.num_sst && b < MAX_NUM_SST) {
-            GrSstType ty = g.hw.SSTs[b].type;
-            int fb, tex;
-            int sli = (ty == GR_SSTTYPE_VOODOO || ty == GR_SSTTYPE_Voodoo2) &&
-                      g.hw.SSTs[b].sstBoard.VoodooConfig.sliDetect;
-
-            /* SLI = two boards acting as one: "2X VOODOO2 12MB SLI" (memory is per board) */
-            vo_strlcpy(t, sizeof t, sli ? "2X " : "");
-            vo_strlcat(t, sizeof t, board_name(ty));
-            tex_and_fb_ram(&fb, &tex);
-            if (fb + tex > 0) {      /* total on-board memory: tells 8 MB from 12 MB cards */
-                vo_strlcat(t, sizeof t, " ");
-                cat_u(t, sizeof t, (unsigned long)(fb + tex));
-                vo_strlcat(t, sizeof t, "MB");
-            }
-            if (ty == GR_SSTTYPE_VOODOO || ty == GR_SSTTYPE_Voodoo2)
-                vo_strlcat(t, sizeof t, sli ? " SLI" : " SLI OFF");
-            add_line(t);
-        }
+        vo_strlcat(t, sizeof t, g.version[0] != '\0' ? g.version : "?");
+        add_line(v, t);
+        vo_card_line(c, t, sizeof t);
+        if (t[0] != '\0')
+            add_line(v, t);
     }
-    if (g.show_res && g.w != 0 && g.h != 0) {
+    if (g.show_res && v->w != 0 && v->h != 0) {
         vo_strlcpy(t, sizeof t, "");
-        cat_u(t, sizeof t, g.w);
+        cat_u(t, sizeof t, v->w);
         vo_strlcat(t, sizeof t, "X");
-        cat_u(t, sizeof t, g.h);
-        if (g.refresh_hz > 0) {
+        cat_u(t, sizeof t, v->h);
+        if (v->refresh_hz > 0) {
             vo_strlcat(t, sizeof t, " ");
-            cat_u(t, sizeof t, (unsigned long)g.refresh_hz);
+            cat_u(t, sizeof t, (unsigned long)v->refresh_hz);
             vo_strlcat(t, sizeof t, "HZ");
         }
-        add_line(t);
+        add_line(v, t);
     }
     if (g.show_mem) {
-        int fb, tex, i;
+        int fb = c->fb_mb, tex = c->tex_mb, i;
         unsigned long used = 0;
+        /* in SLI each board renders alternate scan lines: half of the buffers each */
+        unsigned long fb_used = c->sli ? (v->fb_used + 1UL) / 2UL : v->fb_used;
 
-        for (i = 0; i < GLIDE_NUM_TMU; i++)
-            used += g.tex_top[i];
-        tex_and_fb_ram(&fb, &tex);
+        for (i = 0; i < VO_TMUS; i++)
+            used += v->tex_top[i];
         vo_strlcpy(t, sizeof t, "TEX ");
         cat_fixed1(t, sizeof t, bytes_to_tenths_mb(used));
         if (tex > 0) {
@@ -278,16 +174,16 @@ static void build_lines(void)
             cat_u(t, sizeof t, (unsigned long)tex);
         }
         vo_strlcat(t, sizeof t, "MB");
-        if (g.fb_used > 0 || fb > 0) {
+        if (v->fb_used > 0 || fb > 0) {
             vo_strlcat(t, sizeof t, " FB ");
-            cat_fixed1(t, sizeof t, bytes_to_tenths_mb(fb_used_per_board()));
+            cat_fixed1(t, sizeof t, bytes_to_tenths_mb(fb_used));
             if (fb > 0) {
                 vo_strlcat(t, sizeof t, "/");
                 cat_u(t, sizeof t, (unsigned long)fb);
             }
             vo_strlcat(t, sizeof t, "MB");
         }
-        add_line(t);
+        add_line(v, t);
     }
     if (g.show_ram && g.ram_total_mb != 0) {
         vo_strlcpy(t, sizeof t, "RAM ");
@@ -295,21 +191,21 @@ static void build_lines(void)
         vo_strlcat(t, sizeof t, "/");
         cat_u(t, sizeof t, g.ram_total_mb);
         vo_strlcat(t, sizeof t, "MB");
-        add_line(t);
+        add_line(v, t);
     }
-    build_scene();
+    vo_scene_build(&v->scene, v->line, v->nlines, &g.style, (int)v->w, (int)v->h);
 }
 
 /* ---- drawing ---- */
 
-static void draw_overlay(void)
+static void draw_overlay(win_t *v)
 {
-    if (g.nlines == 0 || g.w == 0 || g.h == 0)
+    if (v->nlines == 0 || v->w == 0 || v->h == 0)
         return;
     if (g.renderer == R_GLIDE) {
-        vo_glide_draw(&g.scene, g.w, g.h);
-    } else if (!vo_lfb_draw(&g.scene, g.w, g.h)) {
-        if (++g.lock_failures >= MAX_LOCK_FAILURES)
+        vo_glide_draw(&v->scene, v->w, v->h);
+    } else if (!vo_lfb_draw(&v->scene, v->w, v->h)) {
+        if (++v->lock_failures >= MAX_LOCK_FAILURES)
             vo_log("overlay disabled: cannot lock the back buffer");
     }
 }
@@ -447,7 +343,7 @@ static void ab_finish(void)
     g.ab_vsync = 0;
 }
 
-/* ---- hooks ---- */
+/* ---- keys ---- */
 
 /* 1 on the press edge of key (+ optional Alt and/or Shift). */
 static int key_pressed(int vk, int alt_vk, int shift, int *was_down)
@@ -479,19 +375,21 @@ static void poll_hotkeys(DWORD now)
     }
 }
 
+/* ---- frames ---- */
+
 /* Records the frame that just ended. */
-static void note_frame_time(void)
+static void note_frame_time(win_t *v)
 {
     LARGE_INTEGER q;
 
     if (g.qpc_div == 0 || !QueryPerformanceCounter(&q))
         return;
-    if (g.prev_ok) {
-        unsigned long ticks = (unsigned long)(q.LowPart - g.prev.LowPart);
+    if (v->prev_ok) {
+        unsigned long ticks = (unsigned long)(q.LowPart - v->prev.LowPart);
         unsigned long t10 = ticks / g.qpc_div;
 
-        if (t10 > g.win_worst10)
-            g.win_worst10 = t10;
+        if (t10 > v->win_worst10)
+            v->win_worst10 = t10;
         if (g.ab_vk != 0 && g.ab_last != AB_OFF) {
             unsigned long ab10 = ab_ticks_to_t10(ticks);
 
@@ -501,28 +399,29 @@ static void note_frame_time(void)
             }
         }
     }
-    g.prev = q;
-    g.prev_ok = 1;
+    v->prev = q;
+    v->prev_ok = 1;
 }
 
-static void update_window(DWORD now, DWORD el)
+static void update_window(win_t *v, DWORD now, DWORD el)
 {
     MEMORYSTATUS ms;
+    FxU32 w = 0, h = 0;
 
-    g.fps10 = g.frames * 10000UL / el;
-    g.frame10 = el * 10UL / g.frames;
-    g.show_worst10 = g.win_worst10;
-    if (g.fps10 < g.fps_min10)
-        g.fps_min10 = g.fps10;
-    if (g.fps10 > g.fps_max10)
-        g.fps_max10 = g.fps10;
-    if (g.win_worst10 > g.worst_all10)
-        g.worst_all10 = g.win_worst10;
-    g.tot_frames += g.frames;
+    v->fps10 = v->frames * 10000UL / el;
+    v->frame10 = el * 10UL / v->frames;
+    v->show_worst10 = v->win_worst10;
+    if (v->fps10 < g.fps_min10)
+        g.fps_min10 = v->fps10;
+    if (v->fps10 > g.fps_max10)
+        g.fps_max10 = v->fps10;
+    if (v->win_worst10 > g.worst_all10)
+        g.worst_all10 = v->win_worst10;
+    g.tot_frames += v->frames;
     g.tot_ms += el;
-    g.frames = 0;
-    g.win_worst10 = 0;
-    g.t0 = now;
+    v->frames = 0;
+    v->win_worst10 = 0;
+    v->t0 = now;
     if (g.show_ram) {
         ms.dwLength = sizeof ms;
         GlobalMemoryStatus(&ms);
@@ -530,90 +429,96 @@ static void update_window(DWORD now, DWORD el)
         g.ram_used_mb = ms.dwTotalPhys > ms.dwAvailPhys
                         ? (ms.dwTotalPhys - ms.dwAvailPhys) >> 20 : 0;
     }
-    build_lines();
+    /* a game in a window (Voodoo Rush) can be resized without reopening */
+    vo_api_size(&w, &h);
+    if (w != 0 && h != 0) {
+        v->w = w;
+        v->h = h;
+    }
+    build_lines(v);
 }
 
-static void FX_CALL hk_swap(int interval)
+void vo_core_swap(int interval)
 {
-    if (g.open) {
-        DWORD now = GetTickCount();
-        DWORD el = now - g.t0;
-        int draw;
+    win_t *v = &g.win[g.slot];
+    DWORD now, el;
+    int draw;
 
-        g.frames++;
-        note_frame_time();
-        poll_hotkeys(now);
-        if (el >= UPDATE_MS)
-            update_window(now, el);
-        draw = g.visible && !g.measure_only && g.lock_failures < MAX_LOCK_FAILURES;
-        if (g.ab_vk != 0 && g.nlines != 0) {    /* no text yet: nothing to compare */
-            int mode = draw ? AB_DRAWN : AB_MEASURE;
-            int wrote = 0;
+    if (!v->open)
+        return;
+    now = GetTickCount();
+    el = now - v->t0;
+    v->frames++;
+    note_frame_time(v);
+    poll_hotkeys(now);
+    if (el >= UPDATE_MS)
+        update_window(v, now, el);
+    draw = g.visible && !g.measure_only && v->lock_failures < MAX_LOCK_FAILURES &&
+           (g.renderer != R_LFB || v->lfb_ok);
+    if (g.ab_vk != 0 && v->nlines != 0) {   /* no text yet: nothing to compare */
+        int mode = draw ? AB_DRAWN : AB_MEASURE;
+        int wrote = 0;
 
-            if (interval > 0)
-                g.ab_vsync = 1;
-            if (mode != g.ab_seg_mode) {
-                wrote = ab_end_segment();
-                g.ab_seg_mode = mode;
-            }
-            /* writing the log takes time: leave the frame that contains it out */
-            g.ab_last = wrote ? AB_OFF : mode;
+        if (interval > 0)
+            g.ab_vsync = 1;
+        if (mode != g.ab_seg_mode) {
+            wrote = ab_end_segment();
+            g.ab_seg_mode = mode;
         }
-        if (draw)
-            draw_overlay();
+        /* writing the log takes time: leave the frame that contains it out */
+        g.ab_last = wrote ? AB_OFF : mode;
     }
-    g.swap(interval);
+    if (draw)
+        draw_overlay(v);
 }
 
-static FxBool FX_CALL hk_query(GrHwConfiguration *hw)
+/* ---- windows and boards ---- */
+
+void vo_core_select(int slot)
 {
-    FxBool r = g.query(hw);
-
-    if (r && hw != NULL) {
-        const unsigned char *src = (const unsigned char *)hw;
-        unsigned char *dst = (unsigned char *)&g.hw;
-        unsigned i;
-
-        for (i = 0; i < sizeof g.hw; i++)
-            dst[i] = src[i];
-        g.have_hw = 1;
-    }
-    return r;
+    g.slot = slot >= 0 && slot < VO_BOARDS ? slot : 0;
 }
 
-static void FX_CALL hk_select(int which)
+void vo_core_card(int slot, const vo_card *c)
 {
-    g.board = which;
-    g.select(which);
+    if (slot >= 0 && slot < VO_BOARDS)
+        g.win[slot].card = *c;
 }
 
-static FxBool FX_CALL hk_winopen(FxU32 hwnd, GrScreenResolution_t res,
-                                 GrScreenRefresh_t refresh, GrColorFormat_t cf,
-                                 GrOriginLocation_t origin, int ncol, int naux)
+void vo_core_open(FxU32 w, FxU32 h, int buffers, int bytes_per_pixel,
+                  int refresh, int lfb_ok)
 {
-    FxBool r = g.winopen(hwnd, res, refresh, cf, origin, ncol, naux);
+    static const unsigned char hz[9] = { 60, 70, 72, 75, 80, 90, 100, 85, 120 };
+    win_t *v = &g.win[g.slot];
+    char t[LINE_CHARS];
+    int i;
 
-    if (r) {
-        int i;
-
-        g.w = g.width != NULL ? g.width() : 0;
-        g.h = g.height != NULL ? g.height() : 0;
-        for (i = 0; i < GLIDE_NUM_TMU; i++)
-            g.tex_top[i] = 0;
-        g.frames = 0;
-        g.t0 = GetTickCount();
-        g.fb_used = (unsigned long)g.w * g.h * 2UL *
-                    (unsigned long)((ncol > 0 ? ncol : 0) + (naux > 0 ? naux : 0));
-        g.refresh_hz = refresh_to_hz(refresh);
-        g.prev_ok = 0;
-        g.win_worst10 = 0;
-        g.nlines = 0;
-        g.ab_last = AB_OFF;
-        g.open = 1;
-        vo_log_n("overlay: window open, width ", g.w);
-        vo_log_n("overlay: window open, height ", g.h);
-    }
-    return r;
+    v->w = w;
+    v->h = h;
+    for (i = 0; i < VO_TMUS; i++)
+        v->tex_top[i] = 0;
+    v->frames = 0;
+    v->fps10 = 0;
+    v->frame10 = 0;
+    v->show_worst10 = 0;
+    v->t0 = GetTickCount();
+    v->fb_used = (unsigned long)w * h * (unsigned long)bytes_per_pixel *
+                 (unsigned long)(buffers > 0 && buffers <= 8 ? buffers : 0);
+    v->refresh_hz = refresh >= 0 && refresh < 9 ? hz[refresh] : 0;
+    v->prev_ok = 0;
+    v->win_worst10 = 0;
+    v->nlines = 0;
+    v->lock_failures = 0;
+    v->lfb_ok = lfb_ok;
+    g.ab_last = AB_OFF;
+    v->open = 1;
+    vo_log_n("overlay: window open, width ", w);
+    vo_log_n("overlay: window open, height ", h);
+    vo_card_line(&v->card, t, sizeof t);
+    if (t[0] != '\0')
+        vo_log_s("overlay: card ", t);
+    if (!lfb_ok && g.renderer == R_LFB)
+        vo_log("overlay: nothing drawn, the LFB renderer only writes plain RGB565");
 }
 
 static void log_fixed(const char *msg, unsigned long v10)
@@ -648,42 +553,37 @@ static void log_summary(void)
 
 void vo_overlay_shutdown(void)
 {
-    if (g.swap != NULL) {
+    if (g.active) {
         ab_finish();
         log_summary();
     }
 }
 
-static void FX_CALL hk_winclose(void)
+void vo_core_close(void)
 {
     ab_finish();
     log_summary();
-    g.open = 0;
-    g.winclose();
+    g.win[g.slot].open = 0;
 }
 
-static void note_tex(GrChipID_t tmu, FxU32 end)
+void vo_core_reset(void)
 {
-    if (tmu >= 0 && tmu < GLIDE_NUM_TMU && end > g.tex_top[tmu])
-        g.tex_top[tmu] = end;
+    int i;
+
+    ab_finish();
+    log_summary();
+    for (i = 0; i < VO_BOARDS; i++)
+        g.win[i].open = 0;
+    g.slot = 0;
 }
 
-static void FX_CALL hk_dlmip(GrChipID_t tmu, FxU32 start, FxU32 even_odd, GrTexInfo *info)
+void vo_core_tex(int tmu, FxU32 end)
 {
-    g.dlmip(tmu, start, even_odd, info);
-    if (info != NULL)
-        note_tex(tmu, start + g.memreq(even_odd, info));
+    if (tmu >= 0 && tmu < VO_TMUS && end > g.win[g.slot].tex_top[tmu])
+        g.win[g.slot].tex_top[tmu] = end;
 }
 
-static void FX_CALL hk_dllevel(GrChipID_t tmu, FxU32 start, GrLOD_t this_lod,
-                               GrLOD_t large_lod, GrAspectRatio_t aspect,
-                               GrTextureFormat_t fmt, FxU32 even_odd, void *data)
-{
-    g.dllevel(tmu, start, this_lod, large_lod, aspect, fmt, even_odd, data);
-    note_tex(tmu, start + g.calc(this_lod, this_lod, aspect, fmt));
-}
-
-/* ---- setup ---- */
+/* ---- configuration ---- */
 
 /* "R", "5", "F9" -> virtual-key code; 0 = none/invalid. */
 static int parse_key(const char *k)
@@ -709,13 +609,16 @@ static int parse_key(const char *k)
     return 0;
 }
 
-static void read_version(const char *path)
+void vo_core_version(const char *path, unsigned *major, unsigned *minor)
 {
     static char buf[2048];
     DWORD dummy = 0, n;
     VS_FIXEDFILEINFO *ff = NULL;
     UINT len = 0;
 
+    *major = 0;
+    *minor = 0;
+    g.version[0] = '\0';
     n = GetFileVersionInfoSizeA((LPSTR)path, &dummy);
     if (n == 0 || n > sizeof buf)
         return;
@@ -724,14 +627,16 @@ static void read_version(const char *path)
     if (!VerQueryValueA(buf, "\\", (LPVOID *)&ff, &len) || ff == NULL ||
         len < sizeof *ff || ff->dwSignature != 0xFEEF04BDUL)
         return;
-    g.version[0] = '\0';
-    cat_u(g.version, sizeof g.version, HIWORD(ff->dwFileVersionMS));
+    *major = HIWORD(ff->dwFileVersionMS);
+    *minor = LOWORD(ff->dwFileVersionMS);
+    cat_u(g.version, sizeof g.version, *major);
     vo_strlcat(g.version, sizeof g.version, ".");
-    cat_u(g.version, sizeof g.version, LOWORD(ff->dwFileVersionMS));
+    cat_u(g.version, sizeof g.version, *minor);
     vo_strlcat(g.version, sizeof g.version, ".");
     cat_u(g.version, sizeof g.version, HIWORD(ff->dwFileVersionLS));
     vo_strlcat(g.version, sizeof g.version, ".");
     cat_u(g.version, sizeof g.version, LOWORD(ff->dwFileVersionLS));
+    vo_log_s("overlay: real Glide version ", g.version);
 }
 
 /* [overlay] <key_name>/<alt_name> -> virtual keys; *vk = 0 disables the hotkey. */
@@ -805,11 +710,11 @@ static int init_renderer(int wanted)
     return vo_lfb_init() ? R_LFB : R_AUTO;
 }
 
-void vo_overlay_init(const char *ini, const char *real_dll_path)
+int vo_core_config(const char *ini)
 {
     if (GetPrivateProfileIntA("overlay", "enabled", 1, ini) == 0) {
         vo_log("overlay: disabled in INI (pure pass-through)");
-        return;
+        return 0;
     }
     read_style(ini);
     g.show_fps = GetPrivateProfileIntA("overlay", "fps", 1, ini) != 0;
@@ -843,47 +748,19 @@ void vo_overlay_init(const char *ini, const char *real_dll_path)
     if (g.qpc_div == 0)
         g.ab_vk = 0;
 
-    g.swap = (fn_swap)vo_real_proc("_grBufferSwap@4");
-    g.query = (fn_query)vo_real_proc("_grSstQueryHardware@4");
-    g.select = (fn_select)vo_real_proc("_grSstSelect@4");
-    g.winopen = (fn_winopen)vo_real_proc("_grSstWinOpen@28");
-    g.winclose = (fn_winclose)vo_real_proc("_grSstWinClose@0");
-    g.dlmip = (fn_dlmip)vo_real_proc("_grTexDownloadMipMap@16");
-    g.dllevel = (fn_dllevel)vo_real_proc("_grTexDownloadMipMapLevel@32");
-    g.memreq = (fn_memreq)vo_real_proc("_grTexTextureMemRequired@8");
-    g.calc = (fn_calc)vo_real_proc("_grTexCalcMemRequired@16");
-    g.width = (fn_dim)vo_real_proc("_grSstScreenWidth@0");
-    g.height = (fn_dim)vo_real_proc("_grSstScreenHeight@0");
+    return 1;
+}
 
-    if (g.swap == NULL ||
-        g.winopen == NULL || g.winclose == NULL || g.query == NULL ||
-        g.select == NULL || g.dlmip == NULL || g.dllevel == NULL ||
-        g.memreq == NULL || g.calc == NULL || g.width == NULL || g.height == NULL) {
-        vo_log("overlay: the real glide2x.dll lacks a needed export; pass-through only");
-        return;
-    }
-    {
-        static const char *const renderers[] = { "auto", "glide", "lfb" };  /* R_AUTO.. */
+int vo_core_renderer(const char *ini)
+{
+    static const char *const renderers[] = { "auto", "glide", "lfb" };  /* R_AUTO.. */
 
-        g.renderer = init_renderer(read_choice(ini, "renderer", renderers, 3));
-    }
+    g.renderer = init_renderer(read_choice(ini, "renderer", renderers, 3));
     if (g.renderer == R_AUTO) {
         vo_log("overlay: no usable renderer; pass-through only");
-        g.swap = NULL;
-        return;
+        return 0;
     }
     vo_log_s("overlay: renderer ", g.renderer == R_GLIDE ? "glide" : "lfb");
-    read_version(real_dll_path);
-    vo_log_s("overlay: real Glide version ", g.version);
-
-    if (vo_install("_grBufferSwap@4", (void *)hk_swap) &&
-        vo_install("_grSstQueryHardware@4", (void *)hk_query) &&
-        vo_install("_grSstSelect@4", (void *)hk_select) &&
-        vo_install("_grSstWinOpen@28", (void *)hk_winopen) &&
-        vo_install("_grSstWinClose@0", (void *)hk_winclose) &&
-        vo_install("_grTexDownloadMipMap@16", (void *)hk_dlmip) &&
-        vo_install("_grTexDownloadMipMapLevel@32", (void *)hk_dllevel))
-        vo_log("overlay: hooks installed");
-    else
-        vo_log("overlay: failed to install hooks");
+    g.active = 1;
+    return 1;
 }
