@@ -91,11 +91,11 @@ jobs:
       - name: Detect inputs
         id: in
         run: |
-          if [ -f ref/exports.txt ] && [ -f Makefile ]; then
+          if [ -f src/exports.lst ] && [ -f Makefile ]; then
             echo "present=true" >> "$GITHUB_OUTPUT"
           else
             echo "present=false" >> "$GITHUB_OUTPUT"
-            echo "::notice::ref/exports.txt or sources missing; skipping exports check"
+            echo "::notice::src/exports.lst or Makefile missing; skipping exports check"
           fi
 
       - name: Download dist
@@ -107,4 +107,4 @@ jobs:
 
       - name: Compare exports
         if: steps.in.outputs.present == 'true'
-        run: tools/check-exports.sh dist/glide2x.dll ref/exports.txt
+        run: tools/check-exports.sh dist/glide2x.dll src/exports.lst
