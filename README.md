@@ -1,4 +1,6 @@
-<h1 align="center">voodoo-osd</h1>
+<h1 align="center">
+  <img src="img/header.jpg" alt="voodoo-osd: on-screen stats overlay for 3dfx Glide 2.x games on Windows 98" width="100%">
+</h1>
 
 <p align="center">
   <b>On-screen stats overlay for 3dfx Glide 2.x games on Windows 98</b><br>
@@ -159,6 +161,8 @@ The DLL lives inside the process of a game, so it is written defensively (bounde
 ## License
 
 [MIT](LICENSE). Third-party notices: [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
+
+*3dfx, Voodoo and Glide are trademarks of their respective owners. This is an independent, unofficial project, not affiliated with or endorsed by them; the names are used only to say which hardware and API it works with.*
 
 ---
 
