@@ -2,13 +2,13 @@
 
 On-screen stats overlay (FPS, frame time, CPU load, fill rate) for 3dfx Glide 2.x games on Windows 98 — a drop-in `glide2x.dll` proxy, no driver changes.
 
-> **Status: work in progress.** There is no source code and no release yet. This repository currently only contains the project infrastructure. Nothing here is ready for end users.
+> **Status: work in progress.** There is no release yet. The proxy and overlay build and are being tested on real hardware (Windows 98 + Voodoo).
 
 *(Resumen en español al final.)*
 
 ## What it is
 
-`voodoo-osd` is a proxy `glide2x.dll`. The game loads it instead of the real Glide runtime; it forwards every Glide call to the real `glide2x.dll` and, on `grBufferSwap`, draws a small statistics overlay on top of the frame.
+`voodoo-osd` is a proxy `glide2x.dll`. The game loads it instead of the real Glide runtime; it forwards every Glide call to the real `glide2x.dll` and, on `grBufferSwap`, draws a small statistics overlay in the top-left corner: FPS, the real Glide version, board type and whether SLI is on, and texture/frame-buffer memory. Texture memory *used* is an estimate (the highest texture address the game has written), because Glide 2.x does not report usage. Everything can be switched off in `glideovl.ini`.
 
 ## Requirements
 
