@@ -29,7 +29,7 @@
   <img alt="Signed build provenance and immutable releases" src="https://img.shields.io/badge/releases-attested%20%2B%20immutable-2ea44f">
 </p>
 
-> **Status: work in progress.** There is no published release yet. The proxy and the overlay build and have been tested on real hardware (Windows 98, Voodoo2 12 MB SLI pair, Unreal Gold); compatibility with other games is still being collected.
+> **Status: work in progress.** The first release, [v0.1.0](https://github.com/j0rd4nc0d3s/voodoo-osd/releases/tag/v0.1.0), is out. It has been tested on real hardware (Windows 98, Voodoo2 12 MB SLI pair); see [Compatibility](#compatibility). Results with other games and cards are welcome.
 
 *(Resumen en español al final.)*
 
@@ -147,6 +147,7 @@ A proxy DLL that is loaded by a game and forwards calls to another DLL is, by de
 | Unreal Gold (Glide renderer) | 2× Voodoo2 12 MB, SLI | Windows 98 | ✅ Works | Tested at 800×600 and 1024×768, 75 Hz |
 | Quake II (Glide renderer) | 2× Voodoo2 12 MB, SLI | Windows 98 | ✅ Works | Tested at 800×600 and 1024×768, 75 Hz |
 | Need for Speed III: Hot Pursuit | 2× Voodoo2 12 MB, SLI | Windows 98 | ✅ Works | Tested at 800×600 and 1024×768, 60 Hz |
+| Driver | 2× Voodoo2 12 MB, SLI | Windows 98 | ✅ Works | Tested at 800×600 and 1024×768, 75 Hz |
 
 Report results with the *Game compatibility* issue form.
 
@@ -168,7 +169,7 @@ The DLL lives inside the process of a game, so it is written defensively (bounde
 
 ## Resumen en español
 
-`voodoo-osd` es un `glide2x.dll` proxy para Windows 98 que muestra un overlay con FPS, tiempo de frame, versión de Glide, tarjeta (Voodoo/Voodoo2, memoria y SLI), resolución, memoria de texturas y de framebuffer, y RAM, en juegos con Glide 2.x. **Estado: en desarrollo, todavía sin release publicada.**
+`voodoo-osd` es un `glide2x.dll` proxy para Windows 98 que muestra un overlay con FPS, tiempo de frame, versión de Glide, tarjeta (Voodoo/Voodoo2, memoria y SLI), resolución, memoria de texturas y de framebuffer, y RAM, en juegos con Glide 2.x. **Estado: en desarrollo; ya está publicada la primera release, v0.1.0.**
 
 - **Instalación:** copia `glide2x.dll` y `glideovl.ini` a la carpeta del juego, junto al `.exe`. **Nunca** sustituyas la `glide2x.dll` de `C:\WINDOWS\SYSTEM`.
 - **Uso:** **Alt + R** muestra u oculta el overlay. Todo se configura en `glideovl.ini` (qué líneas, tamaño del texto, la tecla, o `enabled=0` para desactivarlo).
