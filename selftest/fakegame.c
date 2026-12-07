@@ -1,7 +1,7 @@
 /* voodoo-osd self-test - a minimal Glide "game". Loads the glide2x.dll next to the
  * executable (the proxy), calls every stubbed export once, opens Glide, swaps
  * SELFTEST_FRAMES times and exits. At the frames SELFTEST_AB1 and SELFTEST_AB2
- * (0 = never) it presses Alt+B, held for KEY_FRAMES frames. Exit code 0 = everything was forwarded. */
+ * (0 = never) it presses Shift+1, held for KEY_FRAMES frames. Exit code 0 = everything was forwarded. */
 #include "fakeutil.h"
 #include <glide.h>
 #define FK_WANT_NAMES
@@ -11,12 +11,12 @@
 
 #define KEY_FRAMES 8
 
-static void alt_b(int down)
+static void shift_1(int down)
 {
     DWORD up = down ? 0 : KEYEVENTF_KEYUP;
 
-    keybd_event(VK_MENU, 0, up, 0);
-    keybd_event('B', 0, up, 0);
+    keybd_event(VK_SHIFT, 0, up, 0);
+    keybd_event('1', 0, up, 0);
 }
 
 /* Calls a stdcall function with 'n' bytes of zeroed-or-junk arguments. */
@@ -121,9 +121,9 @@ static int run(void)
     dllevel(1, 0, 0, 0, 0, 0, 0, NULL);
     for (f = 0; f < frames; f++) {
         if ((ab1 != 0 && f == ab1) || (ab2 != 0 && f == ab2))
-            alt_b(1);
+            shift_1(1);
         if ((ab1 != 0 && f == ab1 + KEY_FRAMES) || (ab2 != 0 && f == ab2 + KEY_FRAMES))
-            alt_b(0);
+            shift_1(0);
         clear(BG_COLOR, 0, 0);
         swap(0);
     }

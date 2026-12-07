@@ -4,7 +4,7 @@
  *   grSstSelect           remember which board is in use
  *   grSstWinOpen/Close    window state and screen size
  *   grTexDownload*        track the highest texture address written per TMU
- * A/B mode (Alt+B) switches between drawing and only measuring; see "A/B" below.
+ * A/B mode (Shift+1) switches between drawing and only measuring; see "A/B" below.
  * If a needed function is missing or the INI disables it, nothing is hooked. */
 #include "vo.h"
 #include <glide.h>
@@ -65,8 +65,8 @@ static struct {
     DWORD hot_last;
 
     /* A/B mode */
-    int ab_vk, ab_alt_vk, ab_down;
-    int ab_used;               /* Alt+B pressed at least once: log the segments */
+    int ab_vk, ab_alt_vk, ab_shift, ab_down;
+    int ab_used;               /* Shift+1 pressed at least once: log the segments */
     int ab_vsync;              /* the game asked grBufferSwap to wait for vsync */
     int measure_only;
     int ab_last;               /* what the previous swap did: AB_* */
@@ -531,8 +531,8 @@ static void ab_finish(void)
 
 /* ---- hooks ---- */
 
-/* 1 on the press edge of key (+ optional Alt). */
-static int key_pressed(int vk, int alt_vk, int *was_down)
+/* 1 on the press edge of key (+ optional Alt and/or Shift). */
+static int key_pressed(int vk, int alt_vk, int shift, int *was_down)
 {
     int down, edge;
 
@@ -541,6 +541,8 @@ static int key_pressed(int vk, int alt_vk, int *was_down)
     down = (GetAsyncKeyState(vk) & 0x8000) != 0;
     if (down && alt_vk != 0)
         down = (GetAsyncKeyState(alt_vk) & 0x8000) != 0;
+    if (down && shift)
+        down = (GetAsyncKeyState(VK_SHIFT) & 0x8000) != 0;
     edge = down && !*was_down;
     *was_down = down;
     return edge;
@@ -551,9 +553,9 @@ static void poll_hotkeys(DWORD now)
     if (now - g.hot_last < 30UL)
         return;
     g.hot_last = now;
-    if (key_pressed(g.hot_vk, g.hot_alt_vk, &g.hot_down))
+    if (key_pressed(g.hot_vk, g.hot_alt_vk, 0, &g.hot_down))
         g.visible = !g.visible;
-    if (key_pressed(g.ab_vk, g.ab_alt_vk, &g.ab_down)) {
+    if (key_pressed(g.ab_vk, g.ab_alt_vk, g.ab_shift, &g.ab_down)) {
         g.measure_only = !g.measure_only;
         g.ab_used = 1;
     }
@@ -816,7 +818,7 @@ static void read_version(const char *path)
 
 /* [overlay] <key_name>/<alt_name> -> virtual keys; *vk = 0 disables the hotkey. */
 static void read_hotkey(const char *ini, const char *key_name, const char *alt_name,
-                        const char *def, int *vk, int *alt_vk)
+                        const char *def, int def_alt, int *vk, int *alt_vk)
 {
     char key[16];
     DWORD n = GetPrivateProfileStringA("overlay", key_name, def, key, sizeof key, ini);
@@ -824,7 +826,7 @@ static void read_hotkey(const char *ini, const char *key_name, const char *alt_n
     *vk = n < sizeof key - 1 ? parse_key(key) : 0;
     *alt_vk = 0;
     if (*vk != 0) {
-        UINT alt = GetPrivateProfileIntA("overlay", alt_name, 1, ini);
+        UINT alt = GetPrivateProfileIntA("overlay", alt_name, def_alt, ini);
 
         /* 1 = either Alt key, 2 = left Alt only (Windows 9x may not tell them apart) */
         *alt_vk = alt == 1 ? VK_MENU : (alt == 2 ? VK_LMENU : 0);
@@ -851,9 +853,10 @@ void vo_overlay_init(const char *ini, const char *real_dll_path)
     g.show_ram = GetPrivateProfileIntA("overlay", "ram", 1, ini) != 0;
     g.visible = GetPrivateProfileIntA("overlay", "start_visible", 1, ini) != 0;
 
-    read_hotkey(ini, "hotkey_key", "hotkey_alt", "R", &g.hot_vk, &g.hot_alt_vk);
-    read_hotkey(ini, "ab_key", "ab_alt", "B", &g.ab_vk, &g.ab_alt_vk);
-    if (g.ab_vk != 0 && g.ab_vk == g.hot_vk && g.ab_alt_vk == g.hot_alt_vk) {
+    read_hotkey(ini, "hotkey_key", "hotkey_alt", "R", 1, &g.hot_vk, &g.hot_alt_vk);
+    read_hotkey(ini, "ab_key", "ab_alt", "1", 0, &g.ab_vk, &g.ab_alt_vk);
+    g.ab_shift = GetPrivateProfileIntA("overlay", "ab_shift", 1, ini) != 0;
+    if (g.ab_vk != 0 && g.ab_vk == g.hot_vk && g.ab_alt_vk == g.hot_alt_vk && !g.ab_shift) {
         vo_log("overlay: ab_key is the same as hotkey_key, A/B disabled");
         g.ab_vk = 0;
     }

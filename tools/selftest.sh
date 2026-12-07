@@ -182,10 +182,10 @@ log_has "ab segment 3 (overlay): "
 cost_between 2.0 6.0
 same_image "overlay-sli0.bmp"
 
-# without Alt+B the log says nothing about A/B
+# without Shift+1 the log says nothing about A/B
 # shellcheck disable=SC2086
 run_game ab-unused "$fixed" $timing
-if grep -q '^ab ' "$dir/glideovl.log"; then fail "A/B lines without pressing Alt+B"; fi
+if grep -q '^ab ' "$dir/glideovl.log"; then fail "A/B lines without pressing Shift+1"; fi
 
 if [ "$failed" -ne 0 ]; then
     for log in "$tmp"/*/glideovl.log; do

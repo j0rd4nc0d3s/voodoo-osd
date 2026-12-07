@@ -17,6 +17,7 @@ typedef void *HINSTANCE;
 #define LOWORD(x) ((x) & 0xFFFF)
 typedef union { struct { DWORD LowPart; int HighPart; }; long long QuadPart; } LARGE_INTEGER;
 typedef struct { DWORD dwLength, dwMemoryLoad, dwTotalPhys, dwAvailPhys, dwTotalPageFile, dwAvailPageFile, dwTotalVirtual, dwAvailVirtual; } MEMORYSTATUS;
+#define VK_SHIFT 0x10
 #define VK_MENU 0x12
 #define VK_LMENU 0xA4
 #define VK_F1 0x70

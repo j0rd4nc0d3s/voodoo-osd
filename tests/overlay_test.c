@@ -108,11 +108,11 @@ static void run_frames(int n, DWORD step)
     }
 }
 
-static void press_ab(void)       /* Alt+B pressed and released, 2 frames of 40 ms */
+static void press_ab(void)       /* Shift+1 pressed and released, 2 frames of 40 ms */
 {
-    keys['B'] = 1; keys[VK_MENU] = 1;
+    keys['1'] = 1; keys[VK_SHIFT] = 1;
     run_frames(1, 40);
-    keys['B'] = 0; keys[VK_MENU] = 0;
+    keys['1'] = 0; keys[VK_SHIFT] = 0;
     run_frames(1, 40);
 }
 
@@ -134,7 +134,13 @@ static void test_ab(void)
     g.lock_failures = 0;
     CHECK(((fn_winopen)hook("_grSstWinOpen@28"))(0, 0, 0, 0, 0, 2, 1) == 1);
     run_frames(200, 8);                     /* overlay drawn (after the first 500 ms) */
-    CHECK(count("ab ") == 0);               /* nothing is logged until Alt+B is used */
+    CHECK(count("ab ") == 0);               /* nothing is logged until Shift+1 is used */
+
+    keys['1'] = 1;                          /* the digit alone selects a weapon, no toggle */
+    run_frames(1, 40);
+    keys['1'] = 0;
+    run_frames(1, 40);
+    CHECK(g.measure_only == 0 && count("ab ") == 0);
 
     memset(fb, 0, sizeof fb);
     press_ab();                             /* -> measure only */
@@ -157,7 +163,7 @@ static void test_ab(void)
 
     ((fn_winclose)hook("_grSstWinClose@0"))();
     CHECK(count("ab segment 3 (overlay): ") == 1);
-    /* 200 frames of 8 ms plus the 40 ms one in which Alt+B was pressed */
+    /* 200 frames of 8 ms plus the 40 ms one in which Shift+1 was pressed */
     CHECK(strstr(logbuf, "201 frames, fps 122.5, frame ms avg 8.16 worst 40.0") != NULL);
     CHECK(count("ab total (measure only): ") == 1);
     CHECK(count("ab total (overlay): ") == 1);

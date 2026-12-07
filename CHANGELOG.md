@@ -9,7 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
-- A/B mode (Alt+B, `ab_key`/`ab_alt` in `glideovl.ini`): switch between drawing the overlay and only measuring; `glideovl.log` records each stretch and the cost of the overlay in ms/frame and %.
+- A/B mode (Shift+1, `ab_key`/`ab_shift`/`ab_alt` in `glideovl.ini`): switch between drawing the overlay and only measuring; `glideovl.log` records each stretch and the cost of the overlay in ms/frame and %.
 - Self-test harness (`tools/selftest.sh`, run in CI): the proxy runs under Wine against a fake Glide of our own, checking forwarding, the drawn overlay and the `enabled=0` pass-through.
 
 ### Changed
