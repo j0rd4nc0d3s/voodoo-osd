@@ -1,0 +1,64 @@
+name: Bug report
+description: Something is broken (crash, glitch, wrong values, overlay problem)
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for the report. For security problems **do not** use this form; see the security policy.
+  - type: input
+    id: game
+    attributes:
+      label: Game and version
+      placeholder: "e.g. Quake II 3.20"
+    validations:
+      required: true
+  - type: input
+    id: glide
+    attributes:
+      label: Glide version
+      description: Version of the real glide2x.dll (file properties) or driver.
+    validations:
+      required: true
+  - type: input
+    id: cards
+    attributes:
+      label: Card(s) and SLI
+      placeholder: "e.g. 2x Voodoo2 12MB in SLI"
+    validations:
+      required: true
+  - type: input
+    id: cpu
+    attributes:
+      label: CPU
+      placeholder: "e.g. Pentium III 800"
+    validations:
+      required: true
+  - type: dropdown
+    id: windows
+    attributes:
+      label: Windows version
+      options: ["Windows 98", "Windows 98 SE", "Other (explain below)"]
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: voodoo-osd version
+      placeholder: "e.g. 0.1.0 (6r) or 0.1.0-i586"
+    validations:
+      required: true
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened, and what did you expect?
+      description: Include steps to reproduce.
+    validations:
+      required: true
+  - type: textarea
+    id: log
+    attributes:
+      label: glideovl.log
+      description: Attach the file (drag it in) or paste its contents. It is written next to the DLL.
+    validations:
+      required: true

@@ -1,0 +1,39 @@
+name: Setup toolchain
+description: >-
+  Install Open Watcom 2.0 (pinned dated release, SHA-256 verified) and fetch the
+  Glide 2.x headers (pinned commit, SHA-256 verified). Requires the repository to
+  be checked out first.
+
+runs:
+  using: composite
+  steps:
+    - name: Install Open Watcom
+      shell: bash
+      env:
+        OW_TAG: 2026-12-05-Build
+        OW_SHA256: 04dad87fb4193e697cdfb6ad3a32c92c8ea58ae1e4aa2dddddfedd52b25753d5
+      # Trusted path under RUNNER_TEMP, filled from a SHA-256 verified archive.
+      run: |  # zizmor: ignore[github-env]
+        set -euo pipefail
+        dest="$RUNNER_TEMP/watcom"
+        archive="$RUNNER_TEMP/ow-snapshot.tar.xz"
+        curl --fail --silent --show-error --location --proto '=https' --tlsv1.2 \
+          --output "$archive" \
+          "https://github.com/open-watcom/open-watcom-v2/releases/download/${OW_TAG}/ow-snapshot.tar.xz"
+        echo "${OW_SHA256}  ${archive}" | sha256sum -c -
+        mkdir -p "$dest"
+        tar -xJf "$archive" -C "$dest" ./binl64 ./h ./lib386
+        rm -f "$archive"
+        {
+          echo "WATCOM=$dest"
+          echo "INCLUDE=$dest/h:$dest/h/nt"
+        } >> "$GITHUB_ENV"
+        echo "$dest/binl64" >> "$GITHUB_PATH"
+
+    - name: Check compiler
+      shell: bash
+      run: wcc386 2>&1 | head -n 2
+
+    - name: Fetch Glide 2.x headers
+      shell: bash
+      run: tools/fetch-glide-headers.sh third_party/glide2x
