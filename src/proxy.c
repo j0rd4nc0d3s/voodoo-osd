@@ -1,0 +1,143 @@
+/* voodoo-osd - glide2x.dll proxy: loads the real Glide 2.x runtime by absolute
+ * path and forwards every export to it (see the generated trampolines). */
+#include "vo.h"
+
+#define VO_INI_NAME "glideovl.ini"
+#define VO_LOG_NAME "glideovl.log"
+#define VO_REAL_NAME "\\glide2x.dll"
+
+static HMODULE g_real;
+
+/* dir = folder of this DLL, with trailing backslash. */
+static int module_dir(HINSTANCE self, char *dir, unsigned size)
+{
+    DWORD n = GetModuleFileNameA(self, dir, size);
+    unsigned i;
+
+    if (n == 0 || n >= size)
+        return 0;
+    for (i = (unsigned)n; i > 0; i--) {
+        if (dir[i - 1] == '\\') {
+            dir[i] = '\0';
+            return 1;
+        }
+    }
+    return 0;
+}
+
+static int join(char *dst, unsigned size, const char *a, const char *b)
+{
+    unsigned want = 0;
+    unsigned got;
+
+    while (a[want] != '\0')
+        want++;
+    for (got = 0; b[got] != '\0'; got++)
+        ;
+    want += got;
+    vo_strlcpy(dst, size, a);
+    got = vo_strlcat(dst, size, b);
+    return got == want;
+}
+
+/* Real DLL path: [general] real_dll from the INI if present and valid,
+ * otherwise <Windows system directory>\glide2x.dll. Never a relative path. */
+static int resolve_real(const char *ini, char *out, unsigned size)
+{
+    char custom[MAX_PATH];
+    char sysdir[MAX_PATH];
+    DWORD n;
+
+    n = GetPrivateProfileStringA("general", "real_dll", "", custom,
+                                 sizeof custom, ini);
+    if (n >= sizeof custom - 1) {
+        vo_log("config: real_dll too long");
+        return 0;
+    }
+    if (custom[0] != '\0') {
+        if (!vo_path_is_safe_absolute(custom) ||
+            !vo_ends_with_nocase(custom, ".dll")) {
+            vo_log("config: real_dll is not a safe absolute path to a .dll");
+            return 0;
+        }
+        return join(out, size, custom, "");
+    }
+    n = GetSystemDirectoryA(sysdir, sizeof sysdir);
+    if (n == 0 || n >= sizeof sysdir - sizeof VO_REAL_NAME) {
+        vo_log("cannot get the system directory");
+        return 0;
+    }
+    return join(out, size, sysdir, VO_REAL_NAME);
+}
+
+static BOOL attach(HINSTANCE self)
+{
+    char dir[MAX_PATH];
+    char ini[MAX_PATH];
+    char logp[MAX_PATH];
+    char real[MAX_PATH];
+    unsigned i;
+    unsigned missing = 0;
+
+    if (!module_dir(self, dir, sizeof dir) ||
+        !join(ini, sizeof ini, dir, VO_INI_NAME) ||
+        !join(logp, sizeof logp, dir, VO_LOG_NAME))
+        return FALSE;
+
+    if (GetPrivateProfileIntA("general", "log", 1, ini) != 0)
+        vo_log_open(logp);
+    vo_log("voodoo-osd proxy starting");
+
+    if (!resolve_real(ini, real, sizeof real))
+        return FALSE;
+    vo_log_s("real glide2x: ", real);
+
+    g_real = LoadLibraryExA(real, NULL, LOAD_WITH_ALTERED_SEARCH_PATH);
+    if (g_real == NULL) {
+        vo_log_n("cannot load the real glide2x.dll, error ", GetLastError());
+        return FALSE;
+    }
+    if (g_real == self) {
+        /* the "real" path points at this very DLL: refuse to forward to ourselves */
+        vo_log("the real glide2x.dll path is this proxy; refusing to load");
+        FreeLibrary(g_real);
+        g_real = NULL;
+        return FALSE;
+    }
+
+    for (i = 0; i < vo_count; i++) {
+        FARPROC p = GetProcAddress(g_real, vo_names[i]);
+
+        if (p != NULL) {
+            vo_tbl[i] = (void *)p;
+        } else {
+            if (missing < 8)
+                vo_log_s("missing export (stub returns 0): ", vo_names[i]);
+            missing++;
+        }
+    }
+    vo_log_n("exports forwarded: ", vo_count - missing);
+    vo_log_n("exports missing: ", missing);
+    return TRUE;
+}
+
+static void detach(LPVOID reserved)
+{
+    vo_log("voodoo-osd proxy unloading");
+    /* reserved != NULL: process is terminating, do not touch the loader */
+    if (g_real != NULL && reserved == NULL)
+        FreeLibrary(g_real);
+    g_real = NULL;
+    vo_log_close();
+}
+
+BOOL __stdcall DllEntry(HINSTANCE self, DWORD reason, LPVOID reserved)
+{
+    if (reason == DLL_PROCESS_ATTACH) {
+        DisableThreadLibraryCalls(self);
+        return attach(self);
+    }
+    if (reason == DLL_PROCESS_DETACH)
+        detach(reserved);
+    return TRUE;
+}

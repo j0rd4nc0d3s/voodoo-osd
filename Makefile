@@ -1,0 +1,67 @@
+# voodoo-osd - build with Open Watcom 2.0 (Linux/WSL, cross-compiling to Win32).
+#   make CPU=6r all     i686 build (default)    make CPU=5r all   i586 build
+#   make dist           copy the release files to dist/
+#   make clean
+# Requires: WATCOM set, $(WATCOM)/binl64 in PATH, awk. Warnings are errors.
+
+CPU ?= 6r
+ifeq ($(filter $(CPU),6r 5r),)
+$(error CPU must be 6r (i686) or 5r (i586), got '$(CPU)')
+endif
+ifndef WATCOM
+$(error WATCOM is not set; see CONTRIBUTING.md)
+endif
+
+CC := wcc386
+AS := wasm
+LD := wlink
+AWK := awk
+
+B := build/$(CPU)
+# -s no stack checks, -zl no default libs (no C runtime), -wx -we max warnings as errors
+CFLAGS := -zq -bt=nt -$(CPU) -ox -s -zl -wx -we -i=include -i=$(WATCOM)/h -i=$(WATCOM)/h/nt
+SRCS := proxy log str path
+OBJS := $(SRCS:%=$(B)/%.obj) $(B)/exports_gen.obj $(B)/stubs.obj
+
+.PHONY: all dist clean
+all: $(B)/glide2x.dll
+
+$(B):
+	mkdir -p $(B)
+
+$(B)/%.obj: src/%.c include/vo.h | $(B)
+	$(CC) $(CFLAGS) -fo=$@ $<
+
+$(B)/exports_gen.c: src/exports.lst tools/gen-exports.awk | $(B)
+	$(AWK) -v mode=names -f tools/gen-exports.awk $< > $@
+
+$(B)/exports_gen.obj: $(B)/exports_gen.c include/vo.h
+	$(CC) $(CFLAGS) -fo=$@ $<
+
+$(B)/stubs.asm: src/exports.lst tools/gen-exports.awk | $(B)
+	$(AWK) -v mode=asm -f tools/gen-exports.awk $< > $@
+
+$(B)/stubs.obj: $(B)/stubs.asm
+	$(AS) -zq -fo=$@ $<
+
+# NOTE: '@' starts a file reference in wlink directives, so decorated names are quoted.
+$(B)/glide2x.lnk: src/exports.lst tools/gen-exports.awk Makefile | $(B)
+	{ echo "system nt_dll"; \
+	  echo "option quiet, nodefaultlibs, start='_DllEntry@12', offset=0x6F000000"; \
+	  echo "libpath $(WATCOM)/lib386/nt"; \
+	  echo "libpath $(WATCOM)/lib386"; \
+	  echo "library kernel32"; \
+	  for o in $(OBJS); do echo "file $$o"; done; \
+	  $(AWK) -v mode=lnk -f tools/gen-exports.awk src/exports.lst; \
+	  echo "name $(B)/glide2x.dll"; } > $@
+
+$(B)/glide2x.dll: $(OBJS) $(B)/glide2x.lnk
+	$(LD) @$(B)/glide2x.lnk
+
+dist: all
+	mkdir -p dist
+	cp $(B)/glide2x.dll dist/glide2x.dll
+	cp glideovl.ini dist/glideovl.ini
+
+clean:
+	rm -rf build dist
