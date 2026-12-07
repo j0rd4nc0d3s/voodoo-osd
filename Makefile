@@ -56,7 +56,7 @@ $(B)/glide2x.lnk: src/exports.lst tools/gen-exports.awk Makefile | $(B)
 	  echo "option quiet, nodefaultlibs, start='_DllEntry@12', offset=0x6F000000"; \
 	  echo "libpath $(WATCOM)/lib386/nt"; \
 	  echo "libpath $(WATCOM)/lib386"; \
-	  echo "library kernel32, version"; \
+	  echo "library kernel32, version, user32"; \
 	  for o in $(OBJS); do echo "file $$o"; done; \
 	  $(AWK) -v mode=lnk -f tools/gen-exports.awk src/exports.lst; \
 	  echo "name $(B)/glide2x.dll"; } > $@

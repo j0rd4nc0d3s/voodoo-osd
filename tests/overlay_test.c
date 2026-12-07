@@ -19,9 +19,20 @@ BOOL GetFileVersionInfoA(LPSTR p, DWORD a, DWORD b, void *buf)
 }
 BOOL VerQueryValueA(void *buf, const char *q, void **out, UINT *len)
 { (void)q; *out = buf; *len = sizeof(VS_FIXEDFILEINFO); return 1; }
-void vo_log(const char *m) { (void)m; }
-void vo_log_s(const char *m, const char *v) { (void)m; (void)v; }
-void vo_log_n(const char *m, unsigned long v) { (void)m; (void)v; }
+static char logbuf[4096];
+static void logadd(const char *a, const char *b)
+{ strncat(logbuf, a, sizeof logbuf - strlen(logbuf) - 1); strncat(logbuf, b, sizeof logbuf - strlen(logbuf) - 1); strncat(logbuf, "\n", sizeof logbuf - strlen(logbuf) - 1); }
+void vo_log(const char *m) { logadd(m, ""); }
+void vo_log_s(const char *m, const char *v) { logadd(m, v); }
+void vo_log_n(const char *m, unsigned long v) { char n[16]; sprintf(n, "%lu", v); logadd(m, n); }
+
+static char keys[256];
+SHORT GetAsyncKeyState(int vk) { return keys[vk & 255] ? (SHORT)0x8000 : 0; }
+BOOL QueryPerformanceFrequency(LARGE_INTEGER *f) { f->QuadPart = 1193182; return 1; }
+BOOL QueryPerformanceCounter(LARGE_INTEGER *c) { c->QuadPart = (long long)fake_tick * 1193; return 1; }
+void GlobalMemoryStatus(MEMORYSTATUS *m) { m->dwTotalPhys = 128u << 20; m->dwAvailPhys = 83u << 20; }
+DWORD GetPrivateProfileStringA(const char *s, const char *k, const char *d, char *o, DWORD n, const char *f)
+{ (void)s; (void)k; (void)f; strncpy(o, d, n - 1); o[n - 1] = 0; return (DWORD)strlen(o); }
 
 /* ---- fake "real" Glide ---- */
 #define W 320
@@ -117,7 +128,7 @@ int main(void)
     hw.SSTs[0].sstBoard.VoodooConfig.tmuConfig[1].tmuRam = 4;
     CHECK(((fn_query)hook("_grSstQueryHardware@4"))(&hw) == 1);
     ((fn_select)hook("_grSstSelect@4"))(0);
-    CHECK(((fn_winopen)hook("_grSstWinOpen@28"))(0, 0, 0, 0, 0, 2, 0) == 1);
+    CHECK(((fn_winopen)hook("_grSstWinOpen@28"))(0, 0, 0, 0, 0, 2, 1) == 1);
     CHECK(g.w == W && g.h == H);
 
     memset(&ti, 0, sizeof ti);
@@ -127,17 +138,26 @@ int main(void)
 
     memset(fb, 0, sizeof fb);
     run_frames(60, 10);   /* 600 ms at 10 ms/frame = 100 FPS */
-    CHECK(g.nlines == 4);
+    CHECK(g.nlines == 7);
     CHECK(strcmp(g.line[0], "FPS 100.0") == 0);
-    CHECK(strcmp(g.line[1], "GLIDE 2.56.0.459") == 0);
-    CHECK(strcmp(g.line[2], "VOODOO2 SLI ON") == 0);
-    CHECK(strcmp(g.line[3], "TEX 3.0/8MB FB 4MB") == 0);
+    CHECK(strcmp(g.line[1], "FRAME 10.0 MAX 10.0 MS") == 0);
+    CHECK(strcmp(g.line[2], "GLIDE 2.56.0.459") == 0);
+    CHECK(strcmp(g.line[3], "2X VOODOO2 12MB SLI") == 0);
+    CHECK(strcmp(g.line[4], "320X200 60HZ") == 0);
+    CHECK(strcmp(g.line[5], "TEX 3.0/8MB FB 0.2/4MB") == 0);
+    CHECK(strcmp(g.line[6], "RAM 45/128MB") == 0);
     CHECK(locks == unlocks && locks == 11);   /* text appears after the first 500 ms */
     CHECK(real_swaps == 63);
-    CHECK(lit(0, 0, 200, 40) > 100);          /* text is in the top-left corner */
+    CHECK(lit(0, 0, 200, 70) > 100);          /* text is in the top-left corner */
     CHECK(lit(0, 100, W, H - 100) == 0);      /* and nowhere else */
-    CHECK(lit(250, 0, 70, 40) == 0);
+    CHECK(lit(250, 0, 70, 70) == 0);
 
+    /* bigger text (150%) is taller and still confined to the top-left */
+    g.size = 150;
+    memset(fb, 0, sizeof fb);
+    run_frames(1, 10);
+    CHECK(lit(0, 0, 200, 100) > 100);
+    CHECK(lit(0, 100, W, H - 100) == 0);
     if (getenv("VO_TEST_DUMP")) {   /* ASCII view of the top-left corner */
         int x, y;
         for (y = 0; y < 44; y++) {
@@ -145,12 +165,21 @@ int main(void)
             putchar('\n');
         }
     }
+    g.size = 0;
+
+    /* without SLI the single board holds all the buffers */
+    g.hw.SSTs[0].sstBoard.VoodooConfig.sliDetect = 0;
+    build_lines();
+    CHECK(strcmp(g.line[3], "VOODOO2 12MB SLI OFF") == 0);
+    CHECK(strcmp(g.line[5], "TEX 3.0/8MB FB 0.4/4MB") == 0);
+    g.hw.SSTs[0].sstBoard.VoodooConfig.sliDetect = 1;
+    build_lines();
 
     /* lower-left origin must still draw in the visual top-left */
     origin = GR_ORIGIN_LOWER_LEFT;
     memset(fb, 0, sizeof fb);
     run_frames(1, 10);
-    CHECK(lit(0, 0, 200, 40) > 100);
+    CHECK(lit(0, 0, 200, 70) > 100);
     CHECK(lit(0, 100, W, H - 100) == 0);
     origin = GR_ORIGIN_UPPER_LEFT;
 
@@ -164,7 +193,31 @@ int main(void)
     }
     lock_ok = 1;
 
-    /* window closed: no drawing */
+    /* hotkey Alt+R toggles on the press edge only, and a hidden overlay never locks */
+    {
+        int l = locks;
+        g.lock_failures = 0;
+        keys['R'] = 1; keys[VK_MENU] = 1;
+        run_frames(1, 40);                       /* press: hide */
+        CHECK(g.visible == 0);
+        run_frames(3, 40);                       /* held: no re-toggle */
+        CHECK(g.visible == 0 && locks == l);
+        keys['R'] = 0; keys[VK_MENU] = 0;
+        run_frames(1, 40);                       /* released */
+        keys['R'] = 1;
+        run_frames(1, 40);                       /* R alone (no Alt): nothing */
+        CHECK(g.visible == 0);
+        keys[VK_MENU] = 1;
+        keys['R'] = 0;
+        run_frames(1, 40);
+        keys['R'] = 1;
+        run_frames(1, 40);                       /* press again: show */
+        CHECK(g.visible == 1);
+        keys['R'] = 0; keys[VK_MENU] = 0;
+        run_frames(1, 40);
+    }
+
+    /* window closed: no drawing, session summary logged */
     ((fn_winclose)hook("_grSstWinClose@0"))();
     {
         int l = locks;
@@ -172,6 +225,9 @@ int main(void)
         CHECK(locks == l);
     }
 
+    CHECK(strstr(logbuf, "session fps average: ") != NULL);
+    CHECK(strstr(logbuf, "session worst frame ms: ") != NULL);
+    CHECK(strstr(logbuf, "invalid") == NULL);
     printf(failed ? "%d FAILED\n" : "all overlay tests passed\n", failed);
     return failed != 0;
 }
