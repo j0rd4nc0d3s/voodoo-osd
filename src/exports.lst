@@ -1,4 +1,5 @@
 _ConvertAndDownloadRle@64
+__grGetSipValues@12
 __pciFetchRegister@16
 __pciUpdateRegister@20
 _grAADrawLine@8

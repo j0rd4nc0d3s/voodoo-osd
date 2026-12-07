@@ -2,9 +2,9 @@
 
 voodoo-osd itself is MIT-licensed (see [LICENSE](LICENSE)). It uses the following third-party material.
 
-## 3dfx Glide 2.x SDK headers
+## 3dfx Glide 2.x and 3.x SDK headers
 
-- **Used for:** declarations of the Glide 2.x API (`glide.h`, `glidesys.h`, `glideutl.h`, `sst1vid.h`, `3dfx.h`).
+- **Used for:** declarations of the Glide 2.x API (families `sst1`, `cvg`, `h3`) and the Glide 3.x API (families `cvg`, `h3`, `h5`): `glide.h`, `glidesys.h`, `glideutl.h`, `sst1vid.h`, `3dfx.h`, and `g3ext.h` for `h3`/`h5`.
 - **License:** 3DFX GLIDE Source Code General Public License (the license of the 3dfx Glide source release).
 - **Distribution:** the headers are **not stored in this repository and not redistributed in release artifacts**. They are downloaded at build time from a pinned commit of a public mirror and verified by SHA-256 (see `tools/fetch-glide-headers.sh`). They are copyright 3Dfx Interactive, Inc.
 
@@ -17,3 +17,7 @@ voodoo-osd itself is MIT-licensed (see [LICENSE](LICENSE)). It uses the followin
 ## Trademarks
 
 3dfx, Voodoo, Voodoo2 and Glide are trademarks of their respective owners. voodoo-osd is an independent project, not affiliated with or endorsed by them; the names (and the 3dfx logo in the README header image) are used only to identify the hardware and API it is compatible with.
+
+## Export name lists
+
+`exports/*.lst`, `src/exports.lst` and `src/exports3.lst` contain only the names of the functions exported by the official 3dfx drivers, needed to build a compatible proxy. No 3dfx binary is stored in this repository or included in releases.

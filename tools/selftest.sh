@@ -24,7 +24,7 @@ command -v winepath >/dev/null || { echo "error: winepath not found" >&2; exit 2
 echo "== build"
 make --no-print-directory CPU=6r all >/dev/null
 mkdir -p "$out"
-cflags="-zq -bt=nt -6r -ox -s -zl -wx -we -i=selftest -i=$out -i=third_party/glide2x -i=$WATCOM/h -i=$WATCOM/h/nt"
+cflags="-zq -bt=nt -6r -ox -s -zl -wx -we -i=selftest -i=$out -i=third_party/glide2x/sst1 -i=$WATCOM/h -i=$WATCOM/h/nt"
 awk -v mode=asm -f selftest/gen-fake.awk selftest/implemented.lst src/exports.lst > "$out/fake_stubs.asm"
 awk -v mode=table -f selftest/gen-fake.awk selftest/implemented.lst src/exports.lst > "$out/fake_table.h"
 wcc386 $cflags -fo="$out/fakeglide.obj" selftest/fakeglide.c
