@@ -23,6 +23,7 @@
   <a href="SECURITY.md"><img alt="Security policy" src="https://img.shields.io/badge/security-policy%20%2B%20private%20reporting-2ea44f?logo=github"></a>
   <a href=".github/dependabot.yml"><img alt="Dependabot: GitHub Actions" src="https://img.shields.io/badge/dependabot-actions%20updates-025e8c?logo=dependabot"></a>
   <img alt="Actions pinned by commit SHA" src="https://img.shields.io/badge/actions-pinned%20by%20SHA-2ea44f">
+  <a href="https://scorecard.dev/viewer/?uri=github.com/j0rd4nc0d3s/voodoo-osd"><img alt="OpenSSF Scorecard" src="https://api.securityscorecards.dev/projects/github.com/j0rd4nc0d3s/voodoo-osd/badge"></a>
   <img alt="Signed build provenance and immutable releases" src="https://img.shields.io/badge/releases-attested%20%2B%20immutable-2ea44f">
 </p>
 
@@ -141,8 +142,9 @@ A proxy DLL that is loaded by a game and forwards calls to another DLL is, by de
 
 | Game | Card(s) | Windows | Works? | Notes |
 |------|---------|---------|--------|-------|
-| Unreal Gold (Glide renderer) | 2× Voodoo2 12 MB, SLI | Windows 98 | ✅ Works | Overlay and Alt+R fine |
-| Need for Speed III: Hot Pursuit | — | — | ❔ Untested | |
+| Unreal Gold (Glide renderer) | 2× Voodoo2 12 MB, SLI | Windows 98 | ✅ Works | Tested at 800×600 and 1024×768, 75 Hz |
+| Quake II (Glide renderer) | 2× Voodoo2 12 MB, SLI | Windows 98 | ✅ Works | Tested at 800×600 and 1024×768, 75 Hz |
+| Need for Speed III: Hot Pursuit | 2× Voodoo2 12 MB, SLI | Windows 98 | ✅ Works | Tested at 800×600 and 1024×768, 60 Hz |
 
 Report results with the *Game compatibility* issue form.
 
@@ -152,7 +154,7 @@ See [CONTRIBUTING.md](CONTRIBUTING.md): Open Watcom 2.0 on Linux/WSL, `make CPU=
 
 ## Security
 
-The DLL lives inside the process of a game, so it is written defensively (bounded strings, validated configuration, absolute DLL paths, no network). CI runs CodeQL, `cppcheck` and linting of the workflows; every GitHub Action is pinned by commit SHA and kept up to date by Dependabot. To report a vulnerability, **do not open a public issue**: see [SECURITY.md](SECURITY.md).
+The DLL lives inside the process of a game, so it is written defensively (bounded strings, validated configuration, absolute DLL paths, no network). CI runs CodeQL, `cppcheck`, an OpenSSF Scorecard analysis and linting of the workflows; every GitHub Action is pinned by commit SHA and kept up to date by Dependabot. To report a vulnerability, **do not open a public issue**: see [SECURITY.md](SECURITY.md).
 
 ## License
 
