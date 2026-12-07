@@ -1,0 +1,164 @@
+#!/bin/sh
+# End-to-end test of the proxy with a fake Glide, under Wine (i386). No 3dfx hardware.
+# Usage: tools/selftest.sh [--update-reference]
+# Needs: WATCOM set and $WATCOM/binl64 in PATH, the Glide headers
+# (tools/fetch-glide-headers.sh), wine with 32-bit support.
+set -eu
+
+update=0
+case "${1:-}" in
+    "") ;;
+    --update-reference) update=1 ;;
+    *) echo "usage: $0 [--update-reference]" >&2; exit 2 ;;
+esac
+
+cd "$(dirname "$0")/.."
+root=$(pwd)
+out=$root/build/selftest
+ref=$root/selftest/reference
+
+: "${WATCOM:?WATCOM is not set; see CONTRIBUTING.md}"
+command -v wine >/dev/null || { echo "error: wine not found; see CONTRIBUTING.md" >&2; exit 2; }
+command -v winepath >/dev/null || { echo "error: winepath not found" >&2; exit 2; }
+
+echo "== build"
+make --no-print-directory CPU=6r all >/dev/null
+mkdir -p "$out"
+cflags="-zq -bt=nt -6r -ox -s -zl -wx -we -i=selftest -i=$out -i=third_party/glide2x -i=$WATCOM/h -i=$WATCOM/h/nt"
+awk -v mode=asm -f selftest/gen-fake.awk selftest/implemented.lst src/exports.lst > "$out/fake_stubs.asm"
+awk -v mode=table -f selftest/gen-fake.awk selftest/implemented.lst src/exports.lst > "$out/fake_table.h"
+wcc386 $cflags -fo="$out/fakeglide.obj" selftest/fakeglide.c
+wasm -zq -fo="$out/fake_stubs.obj" "$out/fake_stubs.asm"
+wrc -q -r -bt=nt -i="$WATCOM/h" -i="$WATCOM/h/nt" -fo="$out/fakeglide.res" selftest/fakeglide.rc
+{
+    echo "system nt_dll"
+    echo "option quiet, nodefaultlibs, start='_DllEntry@12'"
+    echo "option resource=$out/fakeglide.res"
+    echo "libpath $WATCOM/lib386/nt"
+    echo "libpath $WATCOM/lib386"
+    echo "library kernel32"
+    echo "file $out/fakeglide.obj"
+    echo "file $out/fake_stubs.obj"
+    awk -v mode=lnk -f tools/gen-exports.awk src/exports.lst
+    echo "name $out/fakeglide.dll"
+} > "$out/fakeglide.lnk"
+wlink @"$out/fakeglide.lnk"
+wcc386 $cflags -fo="$out/fakegame.obj" selftest/fakegame.c
+wlink system nt option quiet, nodefaultlibs, start="'_start@0'" \
+    libpath "$WATCOM/lib386/nt" libpath "$WATCOM/lib386" library kernel32 \
+    file "$out/fakegame.obj" name "$out/fakegame.exe"
+tools/check-exports.sh "$out/fakeglide.dll" src/exports.lst
+
+tmp=$(mktemp -d)
+cleanup() {
+    wineserver -k 2>/dev/null || true
+    rm -rf "$tmp"
+}
+trap cleanup EXIT INT TERM
+export WINEPREFIX="$tmp/prefix" WINEDEBUG=-all WINEDLLOVERRIDES="mscoree,mshtml="
+echo "== wine prefix"
+wine wineboot -i >/dev/null 2>&1 || { echo "error: cannot create a Wine prefix" >&2; exit 2; }
+
+failed=0
+fail() { echo "FAIL [$scenario]: $*" >&2; failed=1; }
+
+# run_game <scenario> <overlay INI lines> [VAR=value ...]
+run_game() {
+    scenario=$1
+    ini=$2
+    shift 2
+    dir=$tmp/$scenario
+    mkdir -p "$dir/real"
+    cp "build/6r/glide2x.dll" "$out/fakegame.exe" "$dir/"
+    cp "$out/fakeglide.dll" "$dir/real/glide2x.dll"
+    printf '[general]\r\nlog=1\r\nreal_dll=%s\r\n[overlay]\r\n' \
+        "$(winepath -w "$dir/real/glide2x.dll")" > "$dir/glideovl.ini"
+    printf '%b' "$ini" >> "$dir/glideovl.ini"
+    echo "== $scenario"
+    status=0
+    (cd "$dir" && env "$@" timeout 120 wine fakegame.exe) || status=$?
+    [ "$status" -eq 0 ] || fail "fakegame exit status $status"
+    touch "$dir/glideovl.log" "$dir/fake.txt"
+}
+
+log_has() { grep -qF "$1" "$dir/glideovl.log" || fail "log lacks '$1'"; }
+stat_of() { awk -v k="$1" '$1 == k { print $2 }' "$dir/fake.txt"; }
+stat_is() { v=$(stat_of "$1"); [ "$v" = "$2" ] || fail "$1 = '$v', expected $2"; }
+stat_gt0() { v=$(stat_of "$1"); [ "${v:-0}" -gt 0 ] || fail "$1 = '$v', expected > 0"; }
+
+healthy_start() {
+    log_has "real glide2x: "
+    log_has "exports forwarded: $(grep -c . src/exports.lst)"
+    log_has "exports missing: 0"
+}
+
+# The calls the game makes must reach the "real" DLL one to one.
+forwarded() {
+    stat_is init 1
+    stat_is query 1
+    stat_is select 1
+    stat_is winopen 1
+    stat_is winclose 1
+    stat_is swap "$1"
+    stat_is clear "$1"
+    stat_is texmipmap 1
+    stat_is texlevel 1
+    stat_is stubcalls "$(($(grep -c . src/exports.lst) - $(grep -c . selftest/implemented.lst)))"
+}
+
+same_image() {
+    if [ "$update" -eq 1 ]; then
+        mkdir -p "$ref"
+        cp "$dir/fake.bmp" "$ref/$1"
+        echo "updated selftest/reference/$1"
+    elif ! cmp -s "$dir/fake.bmp" "$ref/$1"; then
+        mkdir -p "$out/failed"
+        cp "$dir/fake.bmp" "$out/failed/$1" 2>/dev/null || true
+        fail "image differs from selftest/reference/$1 (got: build/selftest/failed/$1)"
+    fi
+}
+
+# Only lines whose content does not depend on timing or on the machine.
+fixed='fps=0\r\nframetime=0\r\nram=0\r\n'
+# 80 frames x 10 ms: longer than the 500 ms the overlay needs to show its first text.
+timing="SELFTEST_FRAMES=80 FAKEGLIDE_SWAP_US=10000"
+
+for sli in 0 1; do
+    # shellcheck disable=SC2086
+    run_game "overlay-sli$sli" "$fixed" $timing "FAKEGLIDE_SLI=$sli"
+    healthy_start
+    log_has "overlay: real Glide version 2.99.0.1"
+    log_has "overlay: hooks installed"
+    forwarded 80
+    stat_gt0 lock
+    stat_is unlock "$(stat_of lock)"
+    stat_gt0 pixels_in_corner
+    stat_is pixels_elsewhere 0
+    same_image "overlay-sli$sli.bmp"
+done
+
+# shellcheck disable=SC2086
+run_game all-lines "" $timing
+healthy_start
+stat_gt0 pixels_in_corner
+stat_is pixels_elsewhere 0
+
+# shellcheck disable=SC2086
+run_game passthrough 'enabled=0\r\n' $timing
+healthy_start
+log_has "overlay: disabled in INI (pure pass-through)"
+forwarded 80
+stat_is lock 0
+stat_is unlock 0
+stat_is pixels_in_corner 0
+stat_is pixels_elsewhere 0
+
+if [ "$failed" -ne 0 ]; then
+    for log in "$tmp"/*/glideovl.log; do
+        echo "---- $log" >&2
+        cat "$log" >&2
+    done
+    echo "selftest FAILED" >&2
+    exit 1
+fi
+echo "selftest passed"

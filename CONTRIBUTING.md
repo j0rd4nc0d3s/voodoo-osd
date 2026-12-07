@@ -18,6 +18,28 @@ The DLL is built with **Open Watcom 2.0** from Linux or WSL (cross-compiling to 
    make clean
    ```
 
+## Self-test with a fake Glide (no 3dfx hardware)
+
+`tools/selftest.sh` runs the proxy end to end under Wine: `selftest/` holds a **fake** `glide2x.dll` of our own (all exports of `src/exports.lst`, an in-memory 640x480 frame buffer, call counters, a simulated Voodoo2 12 MB with or without SLI) and a minimal test game. It checks that the log starts well, that every export is forwarded, that the text lands in the top-left corner (compared with the images in `selftest/reference/`) and that `enabled=0` is a pure pass-through.
+
+On WSL (Ubuntu), install 32-bit Wine once:
+
+```sh
+sudo dpkg --add-architecture i386
+sudo apt-get update
+sudo apt-get install --no-install-recommends wine wine32:i386 xvfb xauth
+```
+
+Then, with `WATCOM` set and the headers fetched:
+
+```sh
+xvfb-run -a tools/selftest.sh
+```
+
+It uses a throwaway Wine prefix in a temporary directory, so your own `~/.wine` is not touched. If you change what the overlay draws **on purpose**, regenerate the references with `xvfb-run -a tools/selftest.sh --update-reference`, look at the BMP files and commit them. A mismatching image is left in `build/selftest/failed/`.
+
+Passing the self-test does not replace a run on real hardware: the fake knows nothing about timing or quirks of a real Voodoo.
+
 `third_party/` and `ref/` are git-ignored; never commit them. Never commit binaries (`*.dll`).
 
 ## Code style
@@ -33,7 +55,7 @@ The DLL is built with **Open Watcom 2.0** from Linux or WSL (cross-compiling to 
 - [Conventional Commits](https://www.conventionalcommits.org/): `feat:`, `fix:`, `docs:`, `ci:`, `chore:`, `refactor:`, ...
 - `main` is protected. Work on a branch and open a PR; PRs are **squash-merged**, so the PR title must be a valid Conventional Commit.
 - Fill in the PR template. Update `CHANGELOG.md` under `[Unreleased]` for user-visible changes.
-- CI (`build`, `lint`, `CodeQL`) must pass before merge.
+- CI (`build`, `selftest`, `lint`, `CodeQL`) must pass before merge.
 
 ## Reporting game compatibility
 

@@ -1,0 +1,124 @@
+/* voodoo-osd self-test - a minimal Glide "game". Loads the glide2x.dll next to the
+ * executable (the proxy), calls every stubbed export once, opens Glide, swaps
+ * SELFTEST_FRAMES times and exits. Exit code 0 = everything was forwarded. */
+#include "fakeutil.h"
+#include <glide.h>
+#define FK_WANT_NAMES
+#include "fake_table.h"
+
+#define BG_COLOR 0x0010          /* dark blue: both the white text and its black shadow show */
+
+/* Calls a stdcall function with 'n' bytes of zeroed-or-junk arguments. */
+extern unsigned long call_stub(void *fn, unsigned n);
+#pragma aux call_stub =  \
+    "mov ebx, esp"       \
+    "sub esp, ecx"       \
+    "call eax"           \
+    "mov esp, ebx"       \
+    parm [eax] [ecx] value [eax] modify [ebx ecx edx];
+
+static void say(const char *a, const char *b)
+{
+    HANDLE out = GetStdHandle(STD_OUTPUT_HANDLE);
+    DWORD done;
+
+    WriteFile(out, a, lstrlenA(a), &done, NULL);
+    WriteFile(out, b, lstrlenA(b), &done, NULL);
+    WriteFile(out, "\n", 1, &done, NULL);
+}
+
+static void *need(HMODULE dll, const char *name)
+{
+    void *p = (void *)GetProcAddress(dll, name);
+
+    if (p == NULL) {
+        say("fakegame: the proxy does not export ", name);
+        ExitProcess(2);
+    }
+    return p;
+}
+
+static int run(void)
+{
+    char path[MAX_PATH];
+    HMODULE dll;
+    DWORD n;
+    unsigned i;
+    unsigned long frames, f;
+    GrHwConfiguration hw;
+    GrTexInfo ti;
+    unsigned char *p;
+
+    void (__stdcall *init)(void);
+    void (__stdcall *shutdown)(void);
+    FxBool (__stdcall *query)(GrHwConfiguration *);
+    void (__stdcall *select)(int);
+    FxBool (__stdcall *winopen)(FxU32, int, int, int, int, int, int);
+    void (__stdcall *winclose)(void);
+    void (__stdcall *clear)(FxU32, int, int);
+    void (__stdcall *swap)(int);
+    void (__stdcall *dlmip)(int, FxU32, FxU32, GrTexInfo *);
+    void (__stdcall *dllevel)(int, FxU32, int, int, int, int, FxU32, void *);
+
+    n = GetModuleFileNameA(NULL, path, sizeof path);
+    if (n == 0 || n >= sizeof path)
+        return 3;
+    while (n > 0 && path[n - 1] != '\\')
+        n--;
+    if (n == 0 || n + sizeof "glide2x.dll" > sizeof path)
+        return 3;
+    lstrcpynA(path + n, "glide2x.dll", (int)(sizeof path - n));
+    dll = LoadLibraryA(path);
+    if (dll == NULL) {
+        say("fakegame: cannot load ", path);
+        return 4;
+    }
+
+    for (i = 0; i < FK_STUBS; i++) {
+        unsigned long r = call_stub(need(dll, fk_stubs[i].name), fk_stubs[i].argbytes);
+
+        if (r != FK_MARK + i) {
+            say("fakegame: not forwarded: ", fk_stubs[i].name);
+            return 5;
+        }
+    }
+
+    *(void **)&init = need(dll, "_grGlideInit@0");
+    *(void **)&shutdown = need(dll, "_grGlideShutdown@0");
+    *(void **)&query = need(dll, "_grSstQueryHardware@4");
+    *(void **)&select = need(dll, "_grSstSelect@4");
+    *(void **)&winopen = need(dll, "_grSstWinOpen@28");
+    *(void **)&winclose = need(dll, "_grSstWinClose@0");
+    *(void **)&clear = need(dll, "_grBufferClear@12");
+    *(void **)&swap = need(dll, "_grBufferSwap@4");
+    *(void **)&dlmip = need(dll, "_grTexDownloadMipMap@16");
+    *(void **)&dllevel = need(dll, "_grTexDownloadMipMapLevel@32");
+
+    frames = env_num("SELFTEST_FRAMES", 100);
+    init();
+    if (!query(&hw))
+        return 6;
+    select(0);
+    if (!winopen(0, GR_RESOLUTION_640x480, GR_REFRESH_60Hz, 0, 0, 2, 1))
+        return 7;
+    p = (unsigned char *)&ti;
+    for (i = 0; i < sizeof ti; i++)
+        p[i] = 0;
+    dlmip(0, 0, 0, &ti);
+    dllevel(1, 0, 0, 0, 0, 0, 0, NULL);
+    for (f = 0; f < frames; f++) {
+        clear(BG_COLOR, 0, 0);
+        swap(0);
+    }
+    winclose();
+    shutdown();
+    if (!FreeLibrary(dll))
+        return 8;
+    say("fakegame: done", "");
+    return 0;
+}
+
+void __stdcall start(void)
+{
+    ExitProcess((UINT)run());
+}

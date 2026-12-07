@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- Self-test harness (`tools/selftest.sh`, run in CI): the proxy runs under Wine against a fake Glide of our own, checking forwarding, the drawn overlay and the `enabled=0` pass-through.
+
 ## [0.1.0] - 2026-12-07
 
 First release: a Glide 2.x proxy with an on-screen overlay for Voodoo / Voodoo2 on Windows 98. Tested on Windows 98 with a pair of Voodoo2 12 MB cards in SLI: Unreal Gold and Quake II (800x600 and 1024x768 at 75 Hz) and Need for Speed III: Hot Pursuit (800x600 and 1024x768 at 60 Hz).
