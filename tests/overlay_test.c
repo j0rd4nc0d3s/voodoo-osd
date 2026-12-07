@@ -142,7 +142,7 @@ int main(void)
     CHECK(strcmp(g.line[0], "FPS 100.0") == 0);
     CHECK(strcmp(g.line[1], "FRAME 10.0 MAX 10.0 MS") == 0);
     CHECK(strcmp(g.line[2], "GLIDE 2.56.0.459") == 0);
-    CHECK(strcmp(g.line[3], "VOODOO2 SLI ON") == 0);
+    CHECK(strcmp(g.line[3], "VOODOO2 12MB SLI ON") == 0);
     CHECK(strcmp(g.line[4], "320X200 60HZ") == 0);
     CHECK(strcmp(g.line[5], "TEX 3.0/8MB FB 0.4/4MB") == 0);
     CHECK(strcmp(g.line[6], "RAM 45/128MB") == 0);

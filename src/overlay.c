@@ -201,7 +201,15 @@ static void build_lines(void)
         if (g.have_hw && b >= 0 && b < g.hw.num_sst && b < MAX_NUM_SST) {
             GrSstType ty = g.hw.SSTs[b].type;
 
+            int fb, tex;
+
             vo_strlcpy(t, sizeof t, board_name(ty));
+            tex_and_fb_ram(&fb, &tex);
+            if (fb + tex > 0) {      /* total on-board memory: tells 8 MB from 12 MB cards */
+                vo_strlcat(t, sizeof t, " ");
+                cat_u(t, sizeof t, (unsigned long)(fb + tex));
+                vo_strlcat(t, sizeof t, "MB");
+            }
             if (ty == GR_SSTTYPE_VOODOO || ty == GR_SSTTYPE_Voodoo2)
                 vo_strlcat(t, sizeof t, g.hw.SSTs[b].sstBoard.VoodooConfig.sliDetect
                                          ? " SLI ON" : " SLI OFF");
@@ -347,7 +355,7 @@ static void draw_overlay(void)
         s.w = g.w;
         s.h = g.h;
         s.flip = info.origin == GR_ORIGIN_LOWER_LEFT;
-        s.pct = g.size != 0 ? g.size : (g.w >= 800 ? 200 : (g.w >= 640 ? 150 : 100));
+        s.pct = g.size != 0 ? g.size : (g.w >= 800 ? 150 : (g.w >= 640 ? 125 : 100));
         draw_all(&s);
     }
     g.unlock(GR_LFB_WRITE_ONLY, GR_BUFFER_BACKBUFFER);
