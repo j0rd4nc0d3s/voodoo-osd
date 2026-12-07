@@ -213,10 +213,13 @@ static void build_lines(void)
         add_line(t);
         if (g.have_hw && b >= 0 && b < g.hw.num_sst && b < MAX_NUM_SST) {
             GrSstType ty = g.hw.SSTs[b].type;
-
             int fb, tex;
+            int sli = (ty == GR_SSTTYPE_VOODOO || ty == GR_SSTTYPE_Voodoo2) &&
+                      g.hw.SSTs[b].sstBoard.VoodooConfig.sliDetect;
 
-            vo_strlcpy(t, sizeof t, board_name(ty));
+            /* SLI = two boards acting as one: "2X VOODOO2 12MB SLI" (memory is per board) */
+            vo_strlcpy(t, sizeof t, sli ? "2X " : "");
+            vo_strlcat(t, sizeof t, board_name(ty));
             tex_and_fb_ram(&fb, &tex);
             if (fb + tex > 0) {      /* total on-board memory: tells 8 MB from 12 MB cards */
                 vo_strlcat(t, sizeof t, " ");
@@ -224,8 +227,7 @@ static void build_lines(void)
                 vo_strlcat(t, sizeof t, "MB");
             }
             if (ty == GR_SSTTYPE_VOODOO || ty == GR_SSTTYPE_Voodoo2)
-                vo_strlcat(t, sizeof t, g.hw.SSTs[b].sstBoard.VoodooConfig.sliDetect
-                                         ? " SLI ON" : " SLI OFF");
+                vo_strlcat(t, sizeof t, sli ? " SLI" : " SLI OFF");
             add_line(t);
         }
     }
