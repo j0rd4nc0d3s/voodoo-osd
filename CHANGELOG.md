@@ -9,11 +9,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- `[overlay] renderer = auto | glide | lfb`, with fallback to `lfb` if the Glide renderer cannot start.
 - A/B mode (Shift+1, `ab_key`/`ab_shift`/`ab_alt` in `glideovl.ini`): switch between drawing the overlay and only measuring; `glideovl.log` records each stretch and the cost of the overlay in ms/frame and %.
 - Self-test harness (`tools/selftest.sh`, run in CI): the proxy runs under Wine against a fake Glide of our own, checking forwarding, the drawn overlay and the `enabled=0` pass-through.
 
 ### Changed
 
+- The overlay is now drawn with Glide's own untextured triangles instead of locking the frame buffer every frame; the previous method remains as `renderer=lfb`. The Glide state is saved and restored around the drawing, and no texture memory is used.
 - `glideovl.log` now starts over when less than 8 KiB of its 32 KiB limit is free, so the results of a session are not cut off.
 
 ## [0.1.0] - 2026-12-07

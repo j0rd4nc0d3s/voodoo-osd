@@ -35,11 +35,11 @@
 
 ## Contents
 
-[Features](#features) · [Install](#installation) · [Using it](#using-it) · [Cost](#measuring-the-overlays-cost) · [Configuration](#configuration-glideovlini) · [Verify a download](#verifying-a-download) · [Compatibility](#compatibility) · [Building](#building) · [Security](#security) · [Español](#resumen-en-español)
+[Features](#features) · [Install](#installation) · [Using it](#using-it) · [Drawing](#how-the-overlay-is-drawn) · [Cost](#measuring-the-overlays-cost) · [Configuration](#configuration-glideovlini) · [Verify a download](#verifying-a-download) · [Compatibility](#compatibility) · [Building](#building) · [Security](#security) · [Español](#resumen-en-español)
 
 ## Features
 
-- **Very light:** a proxy that forwards every Glide call to the real DLL and draws 5×7 bitmap text in the top-left corner just before each buffer swap. No C runtime, no floating point, one frame-buffer lock per frame.
+- **Very light:** a proxy that forwards every Glide call to the real DLL and draws 5×7 bitmap text in the top-left corner just before each buffer swap, with Glide's own triangles. No C runtime, no FPU instructions in the proxy, no textures and no frame-buffer lock.
 - **Safe by design:** loads the real `glide2x.dll` only by absolute path, never touches the network, only writes next to its own DLL (a size-limited log), validates every value of its INI, and if anything it needs is missing it falls back to a pure pass-through.
 - **What it shows:** FPS, average and worst frame time, real Glide version, board type with its memory and SLI state, resolution and refresh rate, texture and frame-buffer memory, system RAM.
 - **Verifiable releases:** deterministic zip packaging, `SHA256SUMS`, GitHub build-provenance attestation, immutable GitHub releases.
@@ -108,6 +108,19 @@ exports missing: 0
 overlay: hooks installed
 ```
 
+## How the overlay is drawn
+
+Up to v0.1.0 the text was written straight into the back buffer with `grLfbLock`. A lock waits until the card has finished its queue, **every frame**, so the overlay disturbed the very frame rate it was measuring; the LFB is also troublesome with 32 bpp and FSAA on VSA-100 boards (Voodoo4/5).
+
+Now the default renderer (`renderer=glide`) draws the text as untextured triangles with iterated color:
+
+- No texture memory is used and nothing is uploaded: the game's textures are not touched.
+- The whole Glide state is saved with `grGlideGetState` and restored with `grGlideSetState` around the drawing. The overlay also sets its own coordinate origin, so it lands in the same corner whatever the game chose with `grSstOrigin`.
+- Neighbouring font pixels are merged into rectangles, built only when the text changes (twice a second). At most 1024 rectangles, each drawn twice (shadow and text): **never more than 4096 triangles per frame**, and no memory is allocated.
+- Glide wants the vertex coordinates as `float`; the proxy builds them with integer code, so it never touches the FPU control word or stack.
+
+`renderer=lfb` keeps the old method. Compare them with the [A/B mode](#measuring-the-overlays-cost) below. If the real `glide2x.dll` lacks something the Glide renderer needs, the LFB one is used and `glideovl.log` says so; if neither can work, the proxy only forwards.
+
 ## Measuring the overlay's cost
 
 **Shift + 1** switches between *overlay drawn* and *measure only*: frames are still counted and timed, but nothing is drawn (there is no on-screen indicator, because drawing one would cost what is being measured). Once you have used it, `glideovl.log` gets one line per stretch and, when the game closes, the comparison. An example of the format (illustrative numbers):
@@ -140,6 +153,7 @@ All keys are optional. The file is read once, when the game starts.
 | `[general] log` | `1` | Write `glideovl.log` (never larger than 32 KiB) |
 | `[general] real_dll` | *(system dir)* | Absolute path to the real `glide2x.dll`. Validated: `X:\…\*.dll`, no `..` |
 | `[overlay] enabled` | `1` | `0` = pure pass-through, nothing is hooked or drawn |
+| `[overlay] renderer` | `auto` | `glide` (triangles), `lfb` (frame-buffer lock) or `auto` = `glide` ([details](#how-the-overlay-is-drawn)) |
 | `[overlay] size` | `0` | Text size in percent of the 5×7 font, 100–400; `0` = automatic (100). 100 and 200 are the crisp sizes |
 | `[overlay] start_visible` | `1` | `0` = start hidden (use the hotkey to show it) |
 | `[overlay] hotkey_key` | `R` | A letter, a digit, `F1`…`F12`, or `none` to disable the hotkey |

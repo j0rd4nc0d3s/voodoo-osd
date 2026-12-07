@@ -1,6 +1,8 @@
 /* voodoo-osd self-test - a FAKE glide2x.dll (our own code, MIT). It stands in for
  * the real 3dfx runtime: a 640x480 RGB565 frame buffer in memory, call counters,
- * a simulated Voodoo2 12 MB and a configurable swap/lock cost.
+ * a simulated Voodoo2 12 MB, a configurable swap/lock cost, the part of the render
+ * state the overlay touches and a small rasterizer for untextured triangles.
+ * The buffers are kept as seen on screen (row 0 = top) whatever the origin.
  *
  * Environment:
  *   FAKEGLIDE_SLI      1 = report an SLI pair (default 0)
@@ -25,6 +27,21 @@ static unsigned short back[SCR_W * SCR_H];
 static unsigned short front[SCR_W * SCR_H];
 static unsigned short clear_color;
 static int is_open;
+
+/* What grGlideGetState saves. Must fit in GrState. */
+typedef struct {
+    FxU32 origin;
+    FxU32 cc[5], ac[5], blend[4], mask_rgb, mask_a;
+    FxU32 depth_mode, depth_mask, alpha_test, fog, chroma, render_buffer, cull, it_light;
+    FxU32 clip[4];
+} fk_state_t;
+
+typedef char fk_state_fits[sizeof(fk_state_t) <= sizeof(GrState) ? 1 : -1];
+
+static fk_state_t st;
+static unsigned short lfb_flip[SCR_W * SCR_H];  /* LFB view for a lower left origin */
+static int lfb_flipped;
+static unsigned long n_tri, n_bad_tri, frame_tri, max_frame_tri, n_getstate, n_setstate;
 
 static unsigned long n_swap, n_clear, n_lock, n_unlock, n_query, n_select,
                      n_open, n_close, n_dlmip, n_dllevel, n_init, n_shutdown;
@@ -151,6 +168,11 @@ static void dump_stats(void)
     put_stat(h, "swap", n_swap);
     put_stat(h, "lock", n_lock);
     put_stat(h, "unlock", n_unlock);
+    put_stat(h, "triangles", n_tri);
+    put_stat(h, "bad_triangles", n_bad_tri);
+    put_stat(h, "max_triangles_per_frame", max_frame_tri);
+    put_stat(h, "getstate", n_getstate);
+    put_stat(h, "setstate", n_setstate);
     put_stat(h, "texmipmap", n_dlmip);
     put_stat(h, "texlevel", n_dllevel);
     put_stat(h, "stubcalls", stubs);
@@ -197,10 +219,17 @@ FxBool __stdcall fk_grSstWinOpen(FxU32 hwnd, GrScreenResolution_t res,
                                  GrScreenRefresh_t refresh, GrColorFormat_t cf,
                                  GrOriginLocation_t origin, int ncol, int naux)
 {
-    (void)hwnd; (void)refresh; (void)cf; (void)origin; (void)ncol; (void)naux;
+    (void)hwnd; (void)refresh; (void)cf; (void)ncol; (void)naux;
     n_open++;
     if (res != GR_RESOLUTION_640x480)
         return FXFALSE;
+    st.origin = (FxU32)origin;
+    st.render_buffer = GR_BUFFER_BACKBUFFER;
+    st.mask_rgb = 1;
+    st.clip[0] = 0;
+    st.clip[1] = 0;
+    st.clip[2] = SCR_W;
+    st.clip[3] = SCR_H;
     is_open = 1;
     return FXTRUE;
 }
@@ -236,9 +265,21 @@ void __stdcall fk_grBufferSwap(int interval)
 
     (void)interval;
     n_swap++;
+    if (frame_tri > max_frame_tri)
+        max_frame_tri = frame_tri;
+    frame_tri = 0;
     for (i = 0; i < SCR_W * SCR_H; i++)
         front[i] = back[i];
     spin_us(env_num("FAKEGLIDE_SWAP_US", 0));
+}
+
+static void flip_copy(unsigned short *dst, const unsigned short *src)
+{
+    int x, y;
+
+    for (y = 0; y < SCR_H; y++)
+        for (x = 0; x < SCR_W; x++)
+            dst[y * SCR_W + x] = src[(SCR_H - 1 - y) * SCR_W + x];
 }
 
 FxBool __stdcall fk_grLfbLock(GrLock_t type, GrBuffer_t buffer, GrLfbWriteMode_t mode,
@@ -251,10 +292,13 @@ FxBool __stdcall fk_grLfbLock(GrLock_t type, GrBuffer_t buffer, GrLfbWriteMode_t
         mode != GR_LFBWRITEMODE_565 || info == NULL)
         return FXFALSE;
     spin_us(env_num("FAKEGLIDE_LOCK_US", 0));
-    info->lfbPtr = back;
+    lfb_flipped = st.origin == GR_ORIGIN_LOWER_LEFT;
+    if (lfb_flipped)
+        flip_copy(lfb_flip, back);
+    info->lfbPtr = lfb_flipped ? lfb_flip : back;
     info->strideInBytes = SCR_W * 2;
     info->writeMode = GR_LFBWRITEMODE_565;
-    info->origin = GR_ORIGIN_UPPER_LEFT;
+    info->origin = (GrOriginLocation_t)st.origin;
     return FXTRUE;
 }
 
@@ -262,6 +306,9 @@ FxBool __stdcall fk_grLfbUnlock(GrLock_t type, GrBuffer_t buffer)
 {
     (void)type; (void)buffer;
     n_unlock++;
+    if (lfb_flipped)
+        flip_copy(back, lfb_flip);
+    lfb_flipped = 0;
     return FXTRUE;
 }
 
@@ -293,6 +340,178 @@ FxU32 __stdcall fk_grTexCalcMemRequired(GrLOD_t a, GrLOD_t b, GrAspectRatio_t c,
 {
     (void)a; (void)b; (void)c; (void)d;
     return 512UL * 1024UL;
+}
+
+/* ---- render state ---- */
+
+void __stdcall fk_grGlideGetState(GrState *s)
+{
+    const unsigned char *src = (const unsigned char *)&st;
+    unsigned char *dst = (unsigned char *)s;
+    unsigned i;
+
+    n_getstate++;
+    for (i = 0; s != NULL && i < sizeof *s; i++)
+        dst[i] = i < sizeof st ? src[i] : 0;
+}
+
+void __stdcall fk_grGlideSetState(const GrState *s)
+{
+    const unsigned char *src = (const unsigned char *)s;
+    unsigned char *dst = (unsigned char *)&st;
+    unsigned i;
+
+    n_setstate++;
+    for (i = 0; s != NULL && i < sizeof st; i++)
+        dst[i] = src[i];
+}
+
+static void set5(FxU32 *d, FxU32 a, FxU32 b, FxU32 c, FxU32 e, FxU32 f)
+{
+    d[0] = a; d[1] = b; d[2] = c; d[3] = e; d[4] = f;
+}
+
+void __stdcall fk_grColorCombine(FxU32 f, FxU32 fac, FxU32 l, FxU32 o, FxU32 inv)
+{
+    set5(st.cc, f, fac, l, o, inv);
+}
+
+void __stdcall fk_grAlphaCombine(FxU32 f, FxU32 fac, FxU32 l, FxU32 o, FxU32 inv)
+{
+    set5(st.ac, f, fac, l, o, inv);
+}
+
+void __stdcall fk_grAlphaBlendFunction(FxU32 a, FxU32 b, FxU32 c, FxU32 d)
+{
+    st.blend[0] = a; st.blend[1] = b; st.blend[2] = c; st.blend[3] = d;
+}
+
+void __stdcall fk_grColorMask(FxU32 rgb, FxU32 a) { st.mask_rgb = rgb; st.mask_a = a; }
+void __stdcall fk_grDepthBufferMode(FxU32 v) { st.depth_mode = v; }
+void __stdcall fk_grDepthMask(FxU32 v) { st.depth_mask = v; }
+void __stdcall fk_grAlphaTestFunction(FxU32 v) { st.alpha_test = v; }
+void __stdcall fk_grFogMode(FxU32 v) { st.fog = v; }
+void __stdcall fk_grChromakeyMode(FxU32 v) { st.chroma = v; }
+void __stdcall fk_grRenderBuffer(FxU32 v) { st.render_buffer = v; }
+void __stdcall fk_grCullMode(FxU32 v) { st.cull = v; }
+void __stdcall fk_grAlphaControlsITRGBLighting(FxU32 v) { st.it_light = v; }
+void __stdcall fk_grSstOrigin(FxU32 v) { st.origin = v; }
+
+void __stdcall fk_grClipWindow(FxU32 x0, FxU32 y0, FxU32 x1, FxU32 y1)
+{
+    st.clip[0] = x0; st.clip[1] = y0; st.clip[2] = x1; st.clip[3] = y1;
+}
+
+/* ---- triangles ---- */
+
+/* Integer value of a float's bits, without the FPU; -1 if it is not a small
+ * non-negative integer (the overlay only uses those). */
+static long f2i(FxU32 bits)
+{
+    long e = (long)((bits >> 23) & 0xFF) - 127;
+    FxU32 m = (bits & 0x7FFFFFUL) | 0x800000UL;
+
+    if (bits == 0)
+        return 0;
+    if ((bits & 0x80000000UL) != 0 || e < 0 || e > 22 || (m & ((1UL << (23 - e)) - 1)) != 0)
+        return -1;
+    return (long)(m >> (23 - e));
+}
+
+static int state_ok(const fk_state_t *s, long alpha)
+{
+    int i;
+
+    for (i = 0; i < 2; i++) {
+        const FxU32 *c = i == 0 ? s->cc : s->ac;
+
+        if (c[0] != GR_COMBINE_FUNCTION_LOCAL || c[2] != GR_COMBINE_LOCAL_ITERATED || c[4] != 0)
+            return 0;
+    }
+    if (alpha < 255 && (s->blend[0] != GR_BLEND_SRC_ALPHA ||
+                        s->blend[1] != GR_BLEND_ONE_MINUS_SRC_ALPHA))
+        return 0;
+    return s->mask_rgb != 0 && s->depth_mode == GR_DEPTHBUFFER_DISABLE &&
+           s->depth_mask == 0 && s->alpha_test == GR_CMP_ALWAYS && s->fog == GR_FOG_DISABLE &&
+           s->chroma == GR_CHROMAKEY_DISABLE && s->render_buffer == GR_BUFFER_BACKBUFFER &&
+           s->cull == GR_CULL_DISABLE && s->it_light == 0;
+}
+
+static unsigned short blend565(unsigned short old, long r, long g, long b, long a)
+{
+    if (a < 255) {
+        r = (r * a + (long)((old >> 11) << 3) * (255 - a)) / 255;
+        g = (g * a + (long)(((old >> 5) & 0x3F) << 2) * (255 - a)) / 255;
+        b = (b * a + (long)((old & 0x1F) << 3) * (255 - a)) / 255;
+    }
+    return (unsigned short)(((r >> 3) << 11) | ((g >> 2) << 5) | (b >> 3));
+}
+
+/* Is the pixel center (px, py) on the inner side of edge a->b? Doubled coordinates.
+ * Pixels exactly on an edge belong to top and left edges only. */
+static int inside(long ax, long ay, long bx, long by, long px, long py)
+{
+    long e = (bx - ax) * (py - ay) - (by - ay) * (px - ax);
+
+    return e > 0 || (e == 0 && (by < ay || (by == ay && bx > ax)));
+}
+
+/* One color per triangle (that of the first vertex): enough for the overlay. */
+void __stdcall fk_grDrawTriangle(const GrVertex *a, const GrVertex *b, const GrVertex *c)
+{
+    const GrVertex *v[3];
+    const FxU32 *c0;
+    long x[3], y[3], r, g, bl, al, px, py, x0, x1, y0, y1;
+    int i;
+
+    n_tri++;
+    frame_tri++;
+    v[0] = a; v[1] = b; v[2] = c;
+    for (i = 0; i < 3; i++) {
+        const FxU32 *bits = (const FxU32 *)v[i];
+
+        x[i] = f2i(bits[GR_VERTEX_X_OFFSET]);
+        y[i] = f2i(bits[GR_VERTEX_Y_OFFSET]);
+        if (x[i] < 0 || y[i] < 0 || x[i] > SCR_W || y[i] > SCR_H) {
+            n_bad_tri++;
+            return;
+        }
+    }
+    c0 = (const FxU32 *)a;
+    r = f2i(c0[GR_VERTEX_R_OFFSET]);
+    g = f2i(c0[GR_VERTEX_G_OFFSET]);
+    bl = f2i(c0[GR_VERTEX_B_OFFSET]);
+    al = f2i(c0[GR_VERTEX_A_OFFSET]);
+    if (!state_ok(&st, al) || r < 0 || g < 0 || bl < 0 || al < 0) {
+        n_bad_tri++;
+        return;
+    }
+    if ((x[1] - x[0]) * (y[2] - y[0]) < (y[1] - y[0]) * (x[2] - x[0])) {
+        long t = x[1]; x[1] = x[2]; x[2] = t;
+        t = y[1]; y[1] = y[2]; y[2] = t;
+    }
+    x0 = x1 = x[0];
+    y0 = y1 = y[0];
+    for (i = 1; i < 3; i++) {
+        if (x[i] < x0) x0 = x[i];
+        if (x[i] > x1) x1 = x[i];
+        if (y[i] < y0) y0 = y[i];
+        if (y[i] > y1) y1 = y[i];
+    }
+    for (py = y0; py < y1; py++) {
+        for (px = x0; px < x1; px++) {
+            long sx = 2 * px + 1, sy = 2 * py + 1, row;
+
+            if ((FxU32)px < st.clip[0] || (FxU32)px >= st.clip[2] ||
+                (FxU32)py < st.clip[1] || (FxU32)py >= st.clip[3] ||
+                !inside(2 * x[0], 2 * y[0], 2 * x[1], 2 * y[1], sx, sy) ||
+                !inside(2 * x[1], 2 * y[1], 2 * x[2], 2 * y[2], sx, sy) ||
+                !inside(2 * x[2], 2 * y[2], 2 * x[0], 2 * y[0], sx, sy))
+                continue;
+            row = st.origin == GR_ORIGIN_LOWER_LEFT ? SCR_H - 1 - py : py;
+            back[row * SCR_W + px] = blend565(back[row * SCR_W + px], r, g, bl, al);
+        }
+    }
 }
 
 BOOL __stdcall DllEntry(HINSTANCE self, DWORD reason, LPVOID reserved)
