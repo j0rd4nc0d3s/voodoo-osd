@@ -35,7 +35,7 @@
 
 ## Contents
 
-[Features](#features) · [Cards](#supported-cards) · [Install](#installation) · [Using it](#using-it) · [Drawing](#how-the-overlay-is-drawn) · [Cost](#measuring-the-overlays-cost) · [Configuration](#configuration-glideovlini) · [Verify a download](#verifying-a-download) · [Compatibility](#compatibility) · [Building](#building) · [Security](#security) · [Español](#resumen-en-español)
+[Features](#features) · [Cards](#supported-cards) · [Install](#installation) · [Using it](#using-it) · [Performance](#performance-impact) · [Drawing](#how-the-overlay-is-drawn) · [Cost](#measuring-the-overlays-cost) · [Configuration](#configuration-glideovlini) · [Verify a download](#verifying-a-download) · [Compatibility](#compatibility) · [Building](#building) · [Security](#security) · [Español](#resumen-en-español)
 
 ## Features
 
@@ -139,6 +139,35 @@ overlay: hooks installed
 ```
 
 A "missing" export is one that your card's driver does not have and another family's does. The proxy provides a stub that returns 0 and the log names it; this is normal.
+
+## Performance impact
+
+**Drawing the overlay is not free, and the cost grows with the amount of text.** Counting and timing frames costs next to nothing; the price is drawing the characters, every frame.
+
+| What is on screen | Triangles per frame | Time inside the proxy per frame | Frame time, compared with not drawing |
+|---|---|---|---|
+| Nothing (measure only, or hidden with Alt + R) | 0 | 0.04 ms | reference (about 69 FPS) |
+| 3 lines: FPS, frame time, CPU/wait | about 440 | about 0.6 ms | about +0.3 ms (+2%) |
+| 9 lines: all of them plus `[stats] show=1` | about 1500 | about 2.9 ms | about +1.4 ms (+10%) |
+
+*Time inside the proxy* is the frame time minus CPU time and swap wait. Part of it may be time the card would have made the game wait anyway, which is why the effect on the frame time is smaller.
+
+**The default configuration shows 8 lines** (all but the statistics one), so expect a cost close to the last row. For the lightest overlay set `info=0`, `resolution=0`, `memory=0` and `ram=0`; to measure a game without any drawing cost, hide the overlay with **Alt + R** (recording and statistics keep working, and only the `REC` indicator is drawn while recording).
+
+Test system (one machine, one game: take the figures as a guide, not a guarantee):
+
+| | |
+|---|---|
+| Motherboard | Gigabyte GA-8IPE1000-G (rev. 4.x), BIOS F5 |
+| CPU | Intel Pentium 4 3.0E (Prescott) |
+| Memory | 2 x 512 MB Kingston DDR400, dual channel |
+| 3D | 2 x Creative 3D Blaster Voodoo2 12 MB PCI in SLI, Glide 2.56.0.2105 |
+| 2D | NVIDIA GeForce 6600 GT 128 MB AGP 8x |
+| Sound | Sound Blaster Live! CT4830 |
+| System | Windows 98 SE (4.10.2222 A) |
+| Game | Unreal Gold, 1024x768, vsync off, development build after 0.2.0 |
+
+The runs were played by hand, not replayed from a demo, so the frame time differences are approximate (the *time inside the proxy* depends much less on the scene). A slower processor should pay more milliseconds; that has not been measured. To measure your own system, use the [A/B mode](#measuring-the-overlays-cost).
 
 ## Session statistics
 
@@ -298,4 +327,5 @@ The DLL lives inside the process of a game, so it is written defensively (bounde
 - **Uso:** **Alt + R** muestra u oculta el overlay y **Shift + 1** compara con y sin dibujarlo (el coste queda en `glideovl.log`). Todo se configura en `glideovl.ini` (qué líneas, tamaño, esquina, color y fondo del texto, el método de dibujado, la tecla, o `enabled=0` para desactivarlo).
 - **Carpetas de salida:** `[output] benchmarks_dir` y `screenshots_dir` (por defecto, dentro de `voodoo-osd\` junto a la DLL). Rutas completas en un disco local; si no son válidas se usan las de por defecto y `glideovl.log` dice por qué.
 - **Desinstalación:** borra esos ficheros (y `glideovl.log` y la carpeta `voodoo-osd`) de la carpeta del juego.
+- **Rendimiento:** dibujar el overlay tiene un coste que crece con el texto. En el [equipo de prueba](#performance-impact) (Voodoo2 SLI, Unreal Gold a 1024x768): unos 0,3 ms por frame (2 %) con 3 líneas y unos 1,4 ms (10 %) con 9. La configuración por defecto muestra 8. Para que cueste poco, pon `info=0`, `resolution=0`, `memory=0` y `ram=0`, u ocúltalo con **Alt + R**.
 - **Verificación:** `sha256sum -c SHA256SUMS` y `gh attestation verify <zip> --repo j0rd4nc0d3s/voodoo-osd`. Descarga solo desde la página de Releases: una DLL proxy puede dar falsos positivos en el antivirus, y la verificación es la forma de comprobar que el fichero es el legítimo.
