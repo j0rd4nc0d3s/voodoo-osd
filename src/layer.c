@@ -12,18 +12,11 @@ static long *g_depth = &g_local;
 void vo_layer_init(void)
 {
     char name[48];
-    char num[12];
-    unsigned i = sizeof num - 1;
     DWORD pid = GetCurrentProcessId();
     void *view;
 
-    num[i] = '\0';
-    do {
-        num[--i] = (char)('0' + pid % 10UL);
-        pid /= 10UL;
-    } while (pid != 0 && i > 0);
     vo_strlcpy(name, sizeof name, "voodoo_osd_layer_");
-    vo_strlcat(name, sizeof name, num + i);
+    vo_cat_dec(name, sizeof name, pid, 0);
     g_map = CreateFileMappingA(INVALID_HANDLE_VALUE, NULL, PAGE_READWRITE, 0,
                                sizeof *g_depth, name);
     if (g_map == NULL) {

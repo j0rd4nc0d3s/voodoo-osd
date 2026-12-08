@@ -46,6 +46,12 @@ static void stipple(const surface_t *s, const vo_rect *r)
     }
 }
 
+static unsigned short rgb565(FxU32 rgb)
+{
+    return (unsigned short)(((rgb >> 8) & 0xF800UL) | ((rgb >> 5) & 0x07E0UL) |
+                            ((rgb >> 3) & 0x001FUL));
+}
+
 int vo_lfb_draw(const vo_scene *scene, FxU32 w, FxU32 h)
 {
     GrLfbInfo_t info;
@@ -56,9 +62,7 @@ int vo_lfb_draw(const vo_scene *scene, FxU32 w, FxU32 h)
                 GR_LFBWRITEMODE_565, GR_ORIGIN_ANY, FXFALSE, &info))
         return 0;
     if (info.lfbPtr != NULL && info.writeMode == GR_LFBWRITEMODE_565) {
-        unsigned short color = (unsigned short)(((scene->rgb >> 8) & 0xF800UL) |
-                                                ((scene->rgb >> 5) & 0x07E0UL) |
-                                                ((scene->rgb >> 3) & 0x001FUL));
+        unsigned short color = rgb565(scene->rgb), names = rgb565(scene->key_rgb);
         int i;
 
         s.base = (char *)info.lfbPtr;
@@ -72,7 +76,7 @@ int vo_lfb_draw(const vo_scene *scene, FxU32 w, FxU32 h)
             for (i = 0; i < scene->n; i++)      /* shadow first, then the text */
                 fill(&s, &scene->r[i], 1, 0x0000);
         for (i = 0; i < scene->n; i++)
-            fill(&s, &scene->r[i], 0, color);
+            fill(&s, &scene->r[i], 0, i < scene->nkey ? names : color);
     }
     (void)p_unlock(GR_LFB_WRITE_ONLY, GR_BUFFER_BACKBUFFER); /* nothing to do if it fails */
     return 1;

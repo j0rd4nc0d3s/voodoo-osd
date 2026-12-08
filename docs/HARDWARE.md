@@ -9,7 +9,7 @@
 | Glide 2.x, Banshee and later (driver 2.6x) | The PCI device ID in the registry (read only), because this runtime presents itself as a first generation Voodoo with made-up memory sizes | `BANSHEE UMA`, `VOODOO3 UMA`, `VOODOO4/5 UMA`; `BANSHEE OR LATER UMA` if the registry names none or several |
 | Glide 3.x | `grGetString(GR_HARDWARE)` and `grGet` once a window is open; everything is also written to `glideovl.log` | `VOODOO3 16MB UMA`, `VOODOO4/5 2 CHIPS 32MB/CHIP UMA` |
 
-With two or more boards the line ends in `BOARD n/m`, and each board keeps its own statistics, so the overlay follows `grSstSelect` (Glide 3: `grSelectContext`). On unified memory cards the `TEX` and `FB` figures have no total.
+With two or more boards the line ends in `BOARD n/m`, and each board keeps its own statistics, so the overlay follows `grSstSelect` (Glide 3: `grSelectContext`). On unified memory cards the `MEM` and `FB` figures have no total.
 
 ## Special cases
 
@@ -69,7 +69,7 @@ Glide 2 (for example Unreal Gold, Quake II):
 - [ ] Copy `glide2x.dll` and `glideovl.ini` to the game folder; the game starts and plays as before.
 - [ ] Log: `api: glide2x`, `exports forwarded: 163`, `exports missing: 1` (`__grGetSipValues@12`).
 - [ ] Overlay: `GLIDE 2.x`, `2X VOODOO2 12MB SLI` (or your size), correct resolution and refresh.
-- [ ] `TEX` and `FB` values are plausible and `FB` is half of the buffers (SLI).
+- [ ] `MEM` and `FB` values are plausible and `FB` is half of the buffers (SLI).
 - [ ] Alt+R hides and shows; Shift+1 writes the A/B lines.
 - [ ] Change resolution in the game, then quit: the overlay follows and nothing is left on screen.
 - [ ] Alt+Tab and back.

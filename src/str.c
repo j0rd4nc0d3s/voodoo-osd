@@ -1,5 +1,14 @@
 #include "vo.h"
 
+unsigned vo_strlen(const char *s)
+{
+    unsigned n = 0;
+
+    while (s[n] != '\0')
+        n++;
+    return n;
+}
+
 unsigned vo_strlcpy(char *dst, unsigned dstsz, const char *src)
 {
     unsigned i = 0;
@@ -38,14 +47,12 @@ static char lower(char c)
 
 int vo_ends_with_nocase(const char *s, const char *suffix)
 {
-    unsigned ls = 0, lx = 0, i;
+    unsigned ls, lx, i;
 
     if (s == NULL || suffix == NULL)
         return 0;
-    while (s[ls] != '\0')
-        ls++;
-    while (suffix[lx] != '\0')
-        lx++;
+    ls = vo_strlen(s);
+    lx = vo_strlen(suffix);
     if (lx > ls)
         return 0;
     for (i = 0; i < lx; i++) {

@@ -4,7 +4,7 @@
 
 <p align="center">
   <b>On-screen stats overlay for 3dfx Glide 2.x and 3.x games on Windows 9x/ME</b><br>
-  FPS · frame time · Glide version · card, SLI and memory — as drop-in <code>glide2x.dll</code> / <code>glide3x.dll</code>, no driver changes.
+  FPS · 1% lows · memory · Glide version · card and SLI — as drop-in <code>glide2x.dll</code> / <code>glide3x.dll</code>, no driver changes.
 </p>
 
 <p align="center">
@@ -39,9 +39,9 @@
 
 ## Features
 
-- **Very light:** proxies that forward every Glide call to the real DLL and draws 5×7 bitmap text in a corner of the screen just before each buffer swap, with Glide's own triangles. No C runtime, no FPU instructions in the proxy, no textures and no frame-buffer lock.
+- **Very light:** proxies that forward every Glide call to the real DLL and draw 5×7 bitmap text in a corner of the screen just before each buffer swap, with Glide's own triangles. No C runtime, no FPU instructions in the proxy, no textures and no frame-buffer lock.
 - **Safe by design:** loads the real Glide DLL only by absolute path, never touches the network, only writes next to its own DLL (a size-limited log), validates every value of its INI, and if anything it needs is missing it falls back to a pure pass-through.
-- **What it shows:** FPS, average and worst frame time, real Glide version, card with its memory, SLI state or chip count and the board in use, resolution and refresh rate, texture and frame-buffer memory, system RAM.
+- **What it shows:** FPS, 1% and 0.1% lows, texture and frame-buffer memory, real Glide version, card with its memory, SLI state or chip count and the board in use. Optionally frame time, resolution and system RAM.
 - **Verifiable releases:** deterministic zip packaging, `SHA256SUMS`, GitHub build-provenance attestation, immutable GitHub releases.
 
 How it works:
@@ -105,17 +105,18 @@ Delete `glide2x.dll`, `glide3x.dll`, `glideovl.ini`, `glideovl.log` and the `voo
 
 When the overlay is hidden it draws nothing at all.
 
-What each line means (only the first two are on by default; see [Performance impact](#performance-impact) before adding more):
+What is on screen by default, with the names in orange and the values in white:
 
 ```
-FPS 60.0                    frames per second, updated every half second
-FRAME 16.7 MAX 33.4 MS      average frame time and the worst frame of that half second
-GLIDE 2.56.0.459            version of the real Glide DLL
+FPS      78.0               frames per second, updated every half second
+1% LOW   60.8               slowest 1% of the frames, since the session started
+0.1%     44.2               slowest 0.1%
+MEM 1.7/8MB FB 3.0/4MB      texture memory used / total, frame buffer used / total (per board)
+GLIDE 2.56.0.2105           version of the real Glide DLL
 2X VOODOO2 12MB SLI         card, memory of ONE board, SLI on/off ("2X" = two boards in SLI)
-1024X768 60HZ               resolution and refresh rate requested by the game
-TEX 3.0/8MB FB 3.0/4MB      texture memory used / total, frame buffer used / total (per board)
-RAM 45/128MB                system memory in use / total
 ```
+
+Optional lines: `FRAME 11.06 MS` (average frame time), the resolution (`1024X768 60HZ`) and system `RAM`. Averages and extremes are not drawn: they are in the log and in benchmark summaries.
 
 Notes:
 
@@ -123,7 +124,7 @@ Notes:
 - **Texture "used" is an estimate:** the highest texture address the game has written, because Glide 2.x does not report real usage. **Frame buffer used is exact** (buffers × width × height × 2 bytes).
 - The processor model and its approximate speed go to `glideovl.log` and to benchmark summaries.
 - Times come from `QueryPerformanceCounter`, in microseconds. Without it, frame times fall back to millisecond-counted averages and the worst frame and A/B are not available.
-- **Worst frame** shows stutter that the FPS average hides.
+- `1% LOW` and `0.1%` show `--` for the first `skip_seconds` (20) of the [session](#session-statistics).
 - Session statistics are written to `glideovl.log` when the game closes ([details](#session-statistics)).
 
 If something looks wrong, open `glideovl.log` (next to the DLL). A healthy start looks like this:
@@ -146,10 +147,10 @@ A "missing" export is one that your card's driver does not have and another fami
 | What is on screen | Triangles per frame | Frame time, compared with not drawing |
 |---|---|---|
 | Nothing (measure only, or hidden with Alt + R) | 0 | reference (about 69 FPS) |
-| 3 lines | about 440 | about +0.3 ms (+2%) |
-| 9 lines | about 1500 | about +1.4 ms (+10%) |
+| 3 lines (earlier layout) | about 440 | about +0.3 ms (+2%) |
+| 9 lines (earlier layout) | about 1500 | about +1.4 ms (+10%) |
 
-**By default only 2 lines are shown** (FPS and frame time, about 270 triangles); that exact set has not been measured. Everything else is off: turning it on costs more. To measure a game without any drawing cost, hide the overlay with **Alt + R** (recording and statistics keep working, and only the `REC` indicator is drawn while recording).
+**The default screen has 6 lines** (about 800 triangles), between the two measured rows; that exact layout has not been measured. Turn lines off in `glideovl.ini` to make it cheaper. To measure a game without any drawing cost, hide the overlay with **Alt + R** (recording and statistics keep working, and only the `REC` indicator is drawn while recording).
 
 The cost also depends on the scene: in heavy ones the time spent drawing the overlay has been seen to rise to several milliseconds, probably because the card is behind. Check your own game with the A/B mode.
 
@@ -178,7 +179,7 @@ Measured from `[stats] skip_seconds` (20 by default) after the first frame, to l
 
 Frames of one second or more (level loads, Alt+Tab) are left out. Frame times are kept in a fixed-size histogram (steps of 0.02 ms below 20 ms, 0.1 ms below 100 ms, 2 ms above), which bounds the precision of the lows. A session shorter than `skip_seconds` writes no statistics. Menus and loading screens count like the rest: to measure one stretch of a game, a [benchmark recording](#benchmark-recording) is the tool.
 
-`[stats] show=1` adds the line `AVG 59.8 1% 41.2 0.1% 33.0` to the overlay.
+`[stats] show` (on by default) puts `1% LOW` and `0.1%` on the overlay.
 
 ## Benchmark recording
 
@@ -241,7 +242,7 @@ All keys are optional. The file is read once, when the game starts.
 | `[output] benchmarks_dir` | `voodoo-osd\Benchmarks` | Where benchmarks are saved ([rules](#output-folders)) |
 | `[output] screenshots_dir` | `voodoo-osd\Screenshots` | Where screenshots are saved |
 | `[stats] skip_seconds` | `20` | Seconds ignored at the start by the [session statistics](#session-statistics), 0–600 |
-| `[stats] show` | `0` | `1` = overlay line with average, 1% low and 0.1% low |
+| `[stats] show` | `1` | Overlay lines `1% LOW` and `0.1%` |
 | `[benchmark] key` · `alt` | `F11` · `1` | [Recording](#benchmark-recording) hotkey, as `hotkey_key` and `hotkey_alt`; `none` disables it |
 | `[benchmark] max_frames` | `100000` | Size of the recording buffer, 1000–500000 |
 | `[benchmark] max_files` | `100` | Recordings kept in the folder before new ones are refused, 1–999 |
@@ -250,14 +251,15 @@ All keys are optional. The file is read once, when the game starts.
 | `[overlay] size` | `0` | Text size in percent of the 5×7 font, 100–400. `0` = automatic by screen height: 100 up to 719 lines, 200 from 720, 300 from 1080. Whole multiples (100, 200, 300, 400) are the crisp sizes |
 | `[overlay] corner` | `tl` | `tl`, `tr`, `bl`, `br`: top/bottom, left/right |
 | `[overlay] margin` | `2` | Pixels between the overlay and the two screen edges, 0–64 |
-| `[overlay] color` | `white` | `white`, `green`, `yellow`, `cyan`, `orange`, `magenta` |
+| `[overlay] color` | `white` | Color of the values: `white`, `green`, `yellow`, `cyan`, `orange`, `magenta` |
+| `[overlay] label_color` | `3dfx` | Color of the names: `3dfx` (the orange of the logo) or one of the above |
 | `[overlay] background` | `1` | Semi-transparent black box behind the text (`lfb` darkens every other pixel); `0` = text with a shadow instead |
 | `[overlay] start_visible` | `1` | `0` = start hidden (use the hotkey to show it) |
 | `[overlay] hotkey_key` | `R` | A letter, a digit, `F1`…`F12`, or `none` to disable the hotkey |
 | `[overlay] hotkey_alt` | `1` | `1` = either Alt key, `2` = left Alt only (Windows 9x may not tell them apart), `0` = the key alone |
 | `[overlay] ab_key` · `ab_shift` · `ab_alt` | `1` · `1` · `0` | A/B mode hotkey: key (as `hotkey_key`), require Shift, require Alt (as `hotkey_alt`). The game receives the keys too |
-| `[overlay] fps` · `frametime` | `1` | FPS; average and worst frame time |
-| `[overlay] info` · `resolution` · `memory` · `ram` | `0` | Extra lines; each one [costs drawing time](#performance-impact) |
+| `[overlay] fps` · `info` · `memory` | `1` | FPS; Glide version and card; texture and frame-buffer memory |
+| `[overlay] frametime` · `resolution` · `ram` | `0` | Optional lines; each one [costs drawing time](#performance-impact) |
 
 ### Output folders
 
@@ -321,11 +323,11 @@ The DLL lives inside the process of a game, so it is written defensively (bounde
 
 ## Resumen en español
 
-`voodoo-osd` son dos DLL proxy (`glide2x.dll` y `glide3x.dll`) para Windows 9x/ME que muestran un overlay con FPS, tiempo de frame, versión de Glide, tarjeta (de Voodoo a Voodoo5, memoria, SLI o número de chips), resolución, memoria de texturas y de framebuffer, y RAM, en juegos con Glide 2.x o 3.x. Solo la Voodoo2 SLI con Glide 2.x está probada en hardware real. **Estado: en desarrollo; ya está publicada la primera release, v0.1.0.**
+`voodoo-osd` son dos DLL proxy (`glide2x.dll` y `glide3x.dll`) para Windows 9x/ME que muestran un overlay con FPS, 1 % y 0,1 % low, memoria de texturas y de framebuffer, versión de Glide y tarjeta (de Voodoo a Voodoo5, memoria, SLI o número de chips), y opcionalmente tiempo de frame, resolución y RAM, en juegos con Glide 2.x o 3.x. Solo la Voodoo2 SLI con Glide 2.x está probada en hardware real. **Estado: en desarrollo; ya está publicada la primera release, v0.1.0.**
 
 - **Instalación:** copia `glideovl.ini` y la DLL que use el juego (`glide2x.dll` o `glide3x.dll`; si no lo sabes, las dos) a la carpeta del juego, junto al `.exe`. **Nunca** sustituyas las DLL de `C:\WINDOWS\SYSTEM`.
-- **Uso:** **Alt + R** muestra u oculta el overlay y **Shift + 1** compara con y sin dibujarlo (el coste queda en `glideovl.log`). Todo se configura en `glideovl.ini` (qué líneas, tamaño, esquina, color y fondo del texto, el método de dibujado, la tecla, o `enabled=0` para desactivarlo).
+- **Uso:** **Alt + R** muestra u oculta el overlay, **Alt + F11** graba un benchmark y **Shift + 1** compara con y sin dibujarlo (el coste queda en `glideovl.log`). Todo se configura en `glideovl.ini` (qué líneas, tamaño, esquina, color y fondo del texto, el método de dibujado, la tecla, o `enabled=0` para desactivarlo).
 - **Carpetas de salida:** `[output] benchmarks_dir` y `screenshots_dir` (por defecto, dentro de `voodoo-osd\` junto a la DLL). Rutas completas en un disco local; si no son válidas se usan las de por defecto y `glideovl.log` dice por qué.
 - **Desinstalación:** borra esos ficheros (y `glideovl.log` y la carpeta `voodoo-osd`) de la carpeta del juego.
-- **Rendimiento:** dibujar el overlay tiene un coste que crece con el texto. En el [equipo de prueba](#performance-impact) (Voodoo2 SLI, Unreal Gold a 1024x768): unos 0,3 ms por frame (2 %) con 3 líneas y unos 1,4 ms (10 %) con 9. Por defecto solo se muestran 2 (FPS y tiempo de frame); activar `info`, `resolution`, `memory`, `ram` o las estadísticas cuesta más. Para no pagar nada, ocúltalo con **Alt + R**.
+- **Rendimiento:** dibujar el overlay tiene un coste que crece con el texto. En el [equipo de prueba](#performance-impact) (Voodoo2 SLI, Unreal Gold a 1024x768): unos 0,3 ms por frame (2 %) con 3 líneas y unos 1,4 ms (10 %) con 9. Por defecto se muestran los FPS, el 1 % y 0,1 % low, la memoria y, debajo, la versión de Glide y la tarjeta. Para no pagar nada, ocúltalo con **Alt + R**.
 - **Verificación:** `sha256sum -c SHA256SUMS` y `gh attestation verify <zip> --repo j0rd4nc0d3s/voodoo-osd`. Descarga solo desde la página de Releases: una DLL proxy puede dar falsos positivos en el antivirus, y la verificación es la forma de comprobar que el fichero es el legítimo.

@@ -15,13 +15,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - Processor model and approximate speed in `glideovl.log` and in benchmark summaries.
 - Benchmark recording (Alt+F11, `[benchmark]` in `glideovl.ini`): a Fraps style frame time CSV and a text summary, with an on-screen countdown and `REC` indicator.
-- Session statistics in `glideovl.log`: average FPS and frame time, 1% and 0.1% lows, best and worst second. `[stats] skip_seconds` leaves out intros and `show=1` puts a summary line on screen.
+- Session statistics in `glideovl.log`: average FPS and frame time, 1% and 0.1% lows, best and worst second. `[stats] skip_seconds` leaves out intros and `show` puts the lows on screen.
 - Frame times and FPS now come from `QueryPerformanceCounter` in microseconds.
 - `[output] benchmarks_dir` and `screenshots_dir` in `glideovl.ini`: where benchmarks and the upcoming screenshots are saved (default: `voodoo-osd\Benchmarks` and `voodoo-osd\Screenshots` next to the DLL). The folders are validated and created when the game starts.
 
 ### Changed
 
-- By default the overlay shows only FPS and frame time: `info`, `resolution`, `memory` and `ram` are now `0`, because every line costs drawing time (about 10% of the frame with everything on in a Voodoo2 SLI test, about 2% with three). Set them to `1` to get them back.
+- New default overlay: Glide version, card, `FPS`, `1% LOW`, `0.1%` and texture / frame buffer memory (`MEM`, formerly `TEX`), with the names in orange (`label_color`) and the values in white; the Glide version and card go at the bottom. Frame time is now optional.
 - The session summary now starts after `skip_seconds`, replaces the 500 ms minimum and maximum with the best and worst second, and is rewritten if the game reopens its window.
 
 ## [0.2.0] - 2026-12-08

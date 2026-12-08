@@ -327,8 +327,8 @@ same_image "bg-lfb-sli0.bmp"
 run_game stats '[stats]\r\nskip_seconds=0\r\nshow=1\r\n' SELFTEST_FRAMES=300 FAKEGLIDE_SWAP_US=10000
 log_has "cpu: "
 log_has "cpu: MHz, about "
-for line in "session fps average: " "session fps 1% low: " "session fps 0.1% low: " \
-    "session fps best second: " "session fps worst second: "; do
+for line in "session AVG FPS: " "session 1% LOW FPS: " "session 0.1% LOW FPS: " \
+    "session MAX FPS (best second): " "session MIN FPS (worst second): "; do
     log_has "$line"
 done
 stat_is pixels_elsewhere 0
@@ -389,7 +389,7 @@ check_bench() {
     tr -d '\r' < "$csv" | awk -F', ' -v n="$n" 'END { a = $2 / n; exit !(a >= 9.5 && a <= 16) }' ||
         fail "average frame time in the CSV is not ~10 ms"
     for line in "Game: fakegame" "Glide: 2.99.0.1 (glide2x)" "Resolution: 640X480" \
-        "CPU: " "OS: Windows" "FPS 1% low: " "Worst frame ms: "; do
+        "CPU: " "OS: Windows" "1% LOW FPS: " "Worst frame ms: "; do
         grep -qF "$line" "$txt" || fail "summary lacks '$line'"
     done
 }

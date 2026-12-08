@@ -4,13 +4,13 @@ Project rules for AI-assisted sessions. They apply equally to human contributors
 
 ## Project
 
-`voodoo-osd` is an on-screen stats overlay (FPS, frame time, CPU load, fill rate) for 3dfx Glide 2.x and 3.x games on Windows 9x/ME (all 3dfx families). It ships as drop-in `glide2x.dll` and `glide3x.dll` proxies plus `glideovl.ini`. Written in C, built with Open Watcom 2.0. Repo: `j0rd4nc0d3s/voodoo-osd`. Status: work in progress.
+`voodoo-osd` is an on-screen stats overlay (FPS, 1% and 0.1% lows, memory, card; benchmark recording) for 3dfx Glide 2.x and 3.x games on Windows 9x/ME (all 3dfx families). It ships as drop-in `glide2x.dll` and `glide3x.dll` proxies plus `glideovl.ini`. Written in C, built with Open Watcom 2.0. Repo: `j0rd4nc0d3s/voodoo-osd`. Status: work in progress.
 
 ## Architecture
 
 - The game loads our `glide2x.dll` / `glide3x.dll` instead of the real one. Both are built from the same sources; `VO_GLIDE3` selects the second.
 - On load, the proxy loads the **real** DLL and forwards every export to it. `src/exports.lst` / `src/exports3.lst` are the union of the per-family lists in `exports/` (taken from the official drivers by `tools/extract-exports.sh`; CI checks them). A function the real DLL lacks is a stub that returns 0.
-- Common overlay in `src/overlay.c`; hooks in `src/api2.c` / `src/api3.c`; card names in `src/card.c`; nesting of the two proxies in `src/layer.c`. See `docs/HARDWARE.md`.
+- Common overlay in `src/overlay.c`; hooks in `src/api2.c` / `src/api3.c`; card names in `src/card.c`; frame statistics in `src/stats.c`, benchmark recording in `src/bench.c`, output folders and files in `src/output.c`; nesting of the two proxies in `src/layer.c`. See `docs/HARDWARE.md`.
 - Never commit or release a 3dfx DLL.
 - Two renderers share one list of rectangles (`src/scene.c`): `render_glide.c` (default, untextured triangles between `grGlideGetState`/`grGlideSetState`, plus the vertex layout in Glide 3) and `render_lfb.c`.
 - **No FPU instructions in the proxy** (they would run on the game's control word and stack, and need runtime symbols). Floats that Glide requires (`GrVertex`) are built as bit patterns with integer code; `tools/selftest.sh` fails if `wdis` finds an x87 instruction. The self-test's fake DLL follows the same rule.

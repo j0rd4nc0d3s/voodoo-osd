@@ -28,7 +28,8 @@ typedef struct {
     int corner;                 /* VO_TOP_LEFT ... */
     int margin;                 /* pixels from the two screen edges */
     int background;
-    FxU32 rgb;                  /* text color, 0xRRGGBB */
+    FxU32 rgb;                  /* color of the values, 0xRRGGBB */
+    FxU32 key_rgb;              /* color of the names */
 } vo_style;
 
 typedef struct {
@@ -36,7 +37,8 @@ typedef struct {
     vo_rect r[VO_MAX_RECTS];    /* lit parts of the text */
     vo_rect box;                /* background, only if 'background' */
     int background;             /* no background: the text gets a shadow */
-    FxU32 rgb;
+    int nkey;                   /* the first nkey rectangles are names */
+    FxU32 rgb, key_rgb;
 } vo_scene;
 
 /* Text size used on a screen 'h' pixels high when the INI says automatic: a whole
@@ -44,8 +46,9 @@ typedef struct {
 int vo_auto_size(int h);
 
 /* Rectangles of 'n' lines of text in a corner of a w x h screen, clipped to it.
- * Glyph pixels are merged into runs. */
-void vo_scene_build(vo_scene *s, char lines[][VO_LINE_CHARS], int n,
+ * Glyph pixels are merged into runs. Bit i of keys[line] marks character i as
+ * part of a name rather than a value; keys may be NULL. */
+void vo_scene_build(vo_scene *s, char lines[][VO_LINE_CHARS], const unsigned long *keys, int n,
                     const vo_style *st, int w, int h);
 
 /* LFB backend: lock the back buffer and write the pixels. */

@@ -72,16 +72,9 @@ void vo_log_s(const char *msg, const char *value)
 void vo_log_n(const char *msg, unsigned long value)
 {
     char buf[512];
-    char num[16];
-    unsigned i = sizeof num - 1;
 
-    num[i] = '\0';
-    do {
-        num[--i] = (char)('0' + (value % 10UL));
-        value /= 10UL;
-    } while (value != 0 && i > 0);
     vo_strlcpy(buf, sizeof buf, msg);
-    vo_strlcat(buf, sizeof buf, num + i);
+    vo_cat_dec(buf, sizeof buf, value, 0);
     put_line(buf, sizeof buf);
 }
 
