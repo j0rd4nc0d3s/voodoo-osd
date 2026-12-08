@@ -124,7 +124,7 @@ Notes:
 - **CPU and WAIT** split the frame: CPU runs from the return of one `grBufferSwap` to the next call (the game and its Glide calls), WAIT is the time inside the swap (the card, or vsync). It is an indication, not a profiler: Glide queues swaps, and a game that waits by itself (`grBufferNumPending`, `grSstIdle`, LFB reads) shows that wait as CPU. The overlay's own drawing is in neither figure.
 - Times come from `QueryPerformanceCounter`, in microseconds. Without it, frame times fall back to millisecond-counted averages and the worst frame, CPU/WAIT and A/B are not available.
 - **Worst frame** shows stutter that the FPS average hides.
-- A short session summary (average / min / max FPS, worst frame, average CPU and swap wait) is written to `glideovl.log` when the game closes.
+- Session statistics are written to `glideovl.log` when the game closes ([details](#session-statistics)).
 
 If something looks wrong, open `glideovl.log` (next to the DLL). A healthy start looks like this:
 
@@ -139,6 +139,18 @@ overlay: hooks installed
 
 A "missing" export is one that your card's driver does not have and another family's does. The proxy provides a stub that returns 0 and the log names it; this is normal.
 
+## Session statistics
+
+Measured from `[stats] skip_seconds` (20 by default) after the first frame, to leave out logos and intros. `glideovl.log` gets, each time a window closes (the last block is the whole session):
+
+- average FPS and frame time, worst frame, average CPU time and swap wait;
+- **1% low** and **0.1% low**: the average FPS of the slowest 1% (0.1%) of the frames. Other tools may define these as percentiles, so compare like with like;
+- **best** and **worst second**: FPS over consecutive one-second stretches.
+
+Frames of one second or more (level loads, Alt+Tab) are left out. Frame times are kept in a fixed-size histogram (steps of 0.02 ms below 20 ms, 0.1 ms below 100 ms, 2 ms above), which bounds the precision of the lows. A session shorter than `skip_seconds` writes no statistics. Menus and loading screens count like the rest: to measure one stretch of a game, a benchmark recording (not available yet) is the tool.
+
+`[stats] show=1` adds the line `AVG 59.8 1% 41.2 0.1% 33.0` to the overlay.
+
 ## How the overlay is drawn
 
 Up to v0.1.0 the text was written straight into the back buffer with `grLfbLock`. A lock waits until the card has finished its queue, **every frame**, so the overlay disturbed the very frame rate it was measuring; the LFB is also troublesome with 32 bpp and FSAA on VSA-100 boards (Voodoo4/5).
@@ -147,7 +159,7 @@ Now the default renderer (`renderer=glide`) draws the text as untextured triangl
 
 - No texture memory is used and nothing is uploaded: the game's textures are not touched.
 - The whole Glide state is saved with `grGlideGetState` and restored with `grGlideSetState` around the drawing. The overlay also sets its own coordinate origin, so it lands in the same corner whatever the game chose with `grSstOrigin`.
-- Neighbouring font pixels are merged into rectangles, built only when the text changes (twice a second). At most 1024 text rectangles per frame, so **never more than 4096 triangles**: without background each rectangle is drawn twice (shadow and text), with background once, plus two triangles for the box. No memory is allocated.
+- Neighbouring font pixels are merged into rectangles, built only when the text changes (twice a second). At most 1536 text rectangles per frame, so **never more than 6144 triangles**: without background each rectangle is drawn twice (shadow and text), with background once, plus two triangles for the box. No memory is allocated.
 - Glide wants the vertex coordinates as `float`; the proxy builds them with integer code, so it never touches the FPU control word or stack.
 
 `renderer=lfb` keeps the old method. Compare them with the [A/B mode](#measuring-the-overlays-cost) below. If the real `glide2x.dll` lacks something the Glide renderer needs, the LFB one is used and `glideovl.log` says so; if neither can work, the proxy only forwards.
@@ -186,6 +198,8 @@ All keys are optional. The file is read once, when the game starts.
 | `[general] real_dll3` | *(system dir)* | The same for the real `glide3x.dll` |
 | `[output] benchmarks_dir` | `voodoo-osd\Benchmarks` | Where benchmarks are saved ([rules](#output-folders)) |
 | `[output] screenshots_dir` | `voodoo-osd\Screenshots` | Where screenshots are saved |
+| `[stats] skip_seconds` | `20` | Seconds ignored at the start by the [session statistics](#session-statistics), 0–600 |
+| `[stats] show` | `0` | `1` = overlay line with average, 1% low and 0.1% low |
 | `[overlay] enabled` | `1` | `0` = pure pass-through, nothing is hooked or drawn |
 | `[overlay] renderer` | `auto` | `glide` (triangles), `lfb` (frame-buffer lock) or `auto` = `glide` ([details](#how-the-overlay-is-drawn)) |
 | `[overlay] size` | `0` | Text size in percent of the 5×7 font, 100–400. `0` = automatic by screen height: 100 up to 719 lines, 200 from 720, 300 from 1080. Whole multiples (100, 200, 300, 400) are the crisp sizes |

@@ -9,8 +9,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Session statistics in `glideovl.log`: average FPS and frame time, 1% and 0.1% lows, best and worst second. `[stats] skip_seconds` leaves out intros and `show=1` puts a summary line on screen.
 - CPU time and swap wait: an overlay line (with `frametime=1`) and their session averages in `glideovl.log`. Frame times and FPS now come from `QueryPerformanceCounter` in microseconds.
 - `[output] benchmarks_dir` and `screenshots_dir` in `glideovl.ini`: where the upcoming benchmark and screenshot features will save their files (default: `voodoo-osd\Benchmarks` and `voodoo-osd\Screenshots` next to the DLL). The folders are validated and created when the game starts.
+
+### Changed
+
+- The session summary now starts after `skip_seconds`, replaces the 500 ms minimum and maximum with the best and worst second, and is rewritten if the game reopens its window.
 
 ## [0.2.0] - 2026-12-08
 
