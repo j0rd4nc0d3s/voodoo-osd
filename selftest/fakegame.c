@@ -4,7 +4,7 @@
  * executable (the proxy), calls every stubbed export once, opens Glide, swaps
  * SELFTEST_FRAMES times and exits. At the frames SELFTEST_AB1 and SELFTEST_AB2
  * (0 = never) it presses Shift+1, held for KEY_FRAMES frames; at SELFTEST_BENCH1
- * and SELFTEST_BENCH2 it presses Alt+F11 the same way, and at SELFTEST_SHOT Alt+F12.
+ * and SELFTEST_BENCH2 it presses Alt+F11 the same way, and at SELFTEST_SHOT Alt+F1.
  * SELFTEST_GAMMA: 1 = set a gamma of 1.7 before the first frame.
  * Before drawing it leaves Glide in a state that is wrong for an overlay, and checks
  * around every swap that the state comes back identical (exit code 9 if not).
@@ -45,12 +45,12 @@ static void alt_f11(int down)
     keybd_event(VK_F11, 0, up, 0);
 }
 
-static void alt_f12(int down)
+static void alt_f1(int down)
 {
     DWORD up = down ? 0 : KEYEVENTF_KEYUP;
 
     keybd_event(VK_MENU, 0, up, 0);
-    keybd_event(VK_F12, 0, up, 0);
+    keybd_event(VK_F1, 0, up, 0);
 }
 
 /* Calls a stdcall function with 'n' bytes of zeroed-or-junk arguments. */
@@ -303,9 +303,9 @@ static int run(void)
         if ((bench1 != 0 && f == bench1 + KEY_FRAMES) || (bench2 != 0 && f == bench2 + KEY_FRAMES))
             alt_f11(0);
         if (shot != 0 && f == shot)
-            alt_f12(1);
+            alt_f1(1);
         if (shot != 0 && f == shot + KEY_FRAMES)
-            alt_f12(0);
+            alt_f1(0);
         clear(BG_COLOR, 0, 0);
         snapshot(dll, &before);
         swap(0);

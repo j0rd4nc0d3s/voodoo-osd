@@ -656,11 +656,11 @@ void vo_shot_take(DWORD now, const vo_card *c)
     shot_notice = "SHOT SAVED";
 }
 
-static void press_shot(void)     /* Alt+F12 pressed */
+static void press_shot(void)     /* Alt+F1 pressed */
 {
-    keys[VK_F12] = 1; keys[VK_MENU] = 1;
+    keys[VK_F1] = 1; keys[VK_MENU] = 1;
     run_frames(1, 40);
-    keys[VK_F12] = 0; keys[VK_MENU] = 0;
+    keys[VK_F1] = 0; keys[VK_MENU] = 0;
 }
 
 static void test_screenshot(void)
@@ -669,7 +669,7 @@ static void test_screenshot(void)
     int before;
 
     restart("lfb", NULL, NULL);
-    CHECK(g.shot_vk == VK_F12 && g.shot_alt_vk == VK_MENU);
+    CHECK(g.shot_vk == VK_F1 && g.shot_alt_vk == VK_MENU);
     before = shot_windows;
     CHECK(((fn_winopen)hook("_grSstWinOpen@28"))(0, 0, 0, 0, 0, 2, 1) == 1);
     CHECK(shot_windows == before + 1);

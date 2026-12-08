@@ -903,7 +903,7 @@ int vo_core_config(const char *ini)
         vo_log("benchmark: its key is the same as hotkey_key, recording disabled");
         g.bench_vk = 0;
     }
-    read_hotkey(ini, "screenshot", "key", "alt", "F12", 1, &g.shot_vk, &g.shot_alt_vk);
+    read_hotkey(ini, "screenshot", "key", "alt", "F1", 1, &g.shot_vk, &g.shot_alt_vk);
     if (g.shot_vk != 0 && ((g.shot_vk == g.hot_vk && g.shot_alt_vk == g.hot_alt_vk) ||
                            (g.shot_vk == g.bench_vk && g.shot_alt_vk == g.bench_alt_vk))) {
         vo_log("screenshot: its key is already in use, screenshots disabled");

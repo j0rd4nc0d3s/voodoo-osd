@@ -108,5 +108,4 @@ typedef DWORD (*LPTHREAD_START_ROUTINE)(LPVOID);
 HANDLE CreateThread(void *, size_t, LPTHREAD_START_ROUTINE, LPVOID, DWORD, DWORD *);
 DWORD WaitForSingleObject(HANDLE, DWORD);
 #define WAIT_OBJECT_0 0U
-#define VK_F12 0x7B
 #endif
