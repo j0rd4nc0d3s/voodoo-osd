@@ -31,10 +31,10 @@ G3 := $(B)/g3
 CFLAGS := -zq -bt=nt -$(CPU) -ox -s -zl -wx -we '-dVO_VERSION="$(VERSION)"' -i=include -i=$(WATCOM)/h -i=$(WATCOM)/h/nt
 CFLAGS2 := $(CFLAGS) -i=third_party/glide2x/sst1
 CFLAGS3 := $(CFLAGS) -dVO_GLIDE3 -i=third_party/glide3x/h5
-COMMON := proxy log str path layer output clock stats bench font scene render_glide render_lfb overlay card pci
+COMMON := proxy log str path layer output clock stats bench cpu font scene render_glide render_lfb overlay card pci
 OBJS2 := $(COMMON:%=$(G2)/%.obj) $(G2)/api2.obj $(G2)/exports_gen.obj $(G2)/stubs.obj
 OBJS3 := $(COMMON:%=$(G3)/%.obj) $(G3)/api3.obj $(G3)/exports_gen.obj $(G3)/stubs.obj
-HEADERS := include/vo.h include/vo_draw.h include/vo_core.h include/vo_card.h include/vo_out.h include/vo_clock.h include/vo_stats.h include/vo_bench.h
+HEADERS := include/vo.h include/vo_draw.h include/vo_core.h include/vo_card.h include/vo_out.h include/vo_clock.h include/vo_stats.h include/vo_bench.h include/vo_cpu.h
 
 .PHONY: all dist clean test
 
@@ -109,6 +109,8 @@ test: third_party/glide2x/sst1/glide.h
 	build/test/stats_test
 	$(HOSTCC) -std=gnu99 -Wall -Wextra -Werror -g -fsanitize=address,undefined -Itests/stubs -Iinclude tests/bench_test.c src/bench.c src/stats.c src/str.c -o build/test/bench_test
 	build/test/bench_test
+	$(HOSTCC) -std=gnu99 -Wall -Wextra -Werror -g -fsanitize=address,undefined -Itests/stubs -Iinclude tests/cpu_test.c src/cpu.c src/str.c -o build/test/cpu_test
+	build/test/cpu_test
 
 clean:
 	rm -rf build dist

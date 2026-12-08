@@ -12,6 +12,7 @@ typedef struct {
     char glide[40];             /* version and API */
     char card[40];
     char mode[24];              /* resolution and refresh rate */
+    char cpu[80];               /* processor and speed */
 } vo_bench_info;
 
 /* Reads [benchmark] max_frames and max_files and allocates the buffer.
@@ -28,6 +29,9 @@ int vo_bench_frame(DWORD now, unsigned long us);
 
 /* CPU time and swap wait of a frame; counted only while recording. */
 void vo_bench_split(unsigned long cpu_us, unsigned long wait_us);
+
+/* Processor load in percent, a couple of times per second. */
+void vo_bench_load(int percent);
 
 /* The window or the game is closing: write what there is. 1 = wrote. */
 int vo_bench_stop(DWORD now);

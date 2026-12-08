@@ -10,6 +10,15 @@
 static unsigned fake_pci;
 unsigned vo_pci_scan(void) { return fake_pci; }
 void vo_out_init(const char *ini) { (void)ini; }
+static int fake_load = -1;
+static int cpu_samples, cpu_stops;
+void vo_cpu_init(void) {}
+void vo_cpu_sample(void) { cpu_samples++; }
+void vo_cpu_stop(void) { cpu_stops++; }
+const char *vo_cpu_model(void) { return "Intel(R) Pentium(R) 4 CPU 3.00GHz"; }
+const char *vo_cpu_short(void) { return "Intel Pentium 4"; }
+unsigned long vo_cpu_mhz(void) { return 3007; }
+int vo_cpu_load(void) { return fake_load; }
 static int out_files;               /* benchmark files created */
 const char *vo_out_dir(int kind) { (void)kind; return "C:\\B"; }
 void vo_out_exe(char *o, unsigned n) { snprintf(o, n, "test"); }
@@ -34,7 +43,7 @@ DWORD GetEnvironmentVariableA(const char *n, char *o, DWORD s) { (void)n; (void)
 static DWORD fake_tick;
 DWORD GetTickCount(void) { return fake_tick; }
 static int ini_margin = -1000;      /* -1000 = not in the INI */
-static int ini_skip = 0, ini_show_stats = 0;
+static int ini_skip = 0, ini_show_stats = 0, ini_cpu = 0;
 static int ini_all_lines = 1;       /* 0 = leave the line keys at their defaults */
 UINT GetPrivateProfileIntA(const char *s, const char *k, int d, const char *f)
 { (void)f;
@@ -42,6 +51,7 @@ UINT GetPrivateProfileIntA(const char *s, const char *k, int d, const char *f)
   if (!strcmp(s, "stats") && !strcmp(k, "show")) return (UINT)ini_show_stats;
   if (ini_all_lines && (!strcmp(k, "info") || !strcmp(k, "resolution") ||
                         !strcmp(k, "memory") || !strcmp(k, "ram"))) return 1;
+  if (!strcmp(k, "cpu")) return (UINT)ini_cpu;
   return (UINT)(!strcmp(k, "margin") && ini_margin != -1000 ? ini_margin : d); }
 DWORD GetFileVersionInfoSizeA(LPSTR p, DWORD *h) { (void)p; (void)h; return 100; }
 BOOL GetFileVersionInfoA(LPSTR p, DWORD a, DWORD b, void *buf)
@@ -365,7 +375,8 @@ static void test_renderers(void)
         "AVG 9999.9 1% 9999.9 0.1% 9999.9",
         "GLIDE 8888.8888.8888.888",
         "2X VOODOO RUSH 88MB SLI OFF", "1600X1200 120HZ", "TEX 88.8/88MB FB 88.8/88MB",
-        "RAM 8888/8888MB" };
+        "RAM 8888/8888MB",
+        "LOAD 100% 99999MHZ GenuineIntel 15.15" };
 
     for (i = 0; i < (int)(sizeof bad / sizeof bad[0]); i++) {
         restart(bad[i], NULL, NULL);
@@ -394,7 +405,7 @@ static void test_renderers(void)
     memset(full, 0, sizeof full);
     for (i = 0; i < (int)(sizeof worst / sizeof worst[0]); i++)
         strncpy(full[i], worst[i], LINE_CHARS - 1);
-    vo_scene_build(&sc, full, 9, &plain, 640, 480);
+    vo_scene_build(&sc, full, 10, &plain, 640, 480);
     CHECK(sc.n > 100 && sc.n < VO_MAX_RECTS);
     for (i = 0; i < MAX_LINES; i++)         /* an impossible screen full of '#' */
         memset(full[i], '#', LINE_CHARS - 1);
@@ -592,6 +603,25 @@ static void test_default_lines(void)
     ini_all_lines = 1;
 }
 
+static void test_cpu_line(void)
+{
+    fake_load = 87;
+    ini_cpu = 1;
+    ini_all_lines = 0;
+    restart("lfb", NULL, NULL);
+    CHECK(((fn_winopen)hook("_grSstWinOpen@28"))(0, 0, 0, 0, 0, 2, 1) == 1);
+    cpu_stops = 0;
+    run_frames(120, 10);
+    CHECK(g.win[0].nlines == 4);
+    CHECK(strcmp(g.win[0].line[3], "LOAD 87% 3007MHZ Intel Pentium 4") == 0);
+    CHECK(count("cpu: MHz, about 3007") == 1);
+    ((fn_void)hook("_grGlideShutdown@0"))();
+    CHECK(count("session cpu load percent: 87") == 1 && cpu_stops == 1);
+    fake_load = -1;
+    ini_cpu = 0;
+    ini_all_lines = 1;
+}
+
 int main(void)
 {
     GrHwConfiguration hw;
@@ -731,6 +761,7 @@ int main(void)
     test_voodoo2_name();
     test_benchmark();
     test_default_lines();
+    test_cpu_line();
     printf(failed ? "%d FAILED\n" : "all overlay tests passed\n", failed);
     return failed != 0;
 }

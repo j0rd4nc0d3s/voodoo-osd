@@ -67,7 +67,8 @@ void vo_log(const char *m) { logline(m, ""); }
 void vo_log_s(const char *m, const char *v) { logline(m, v); }
 void vo_log_n(const char *m, unsigned long v) { char t[24]; snprintf(t, sizeof t, "%lu", v); logline(m, t); }
 
-static const vo_bench_info info = { "2.56.0.459 (glide2x)", "VOODOO2 12MB SLI", "800X600 60HZ" };
+static const vo_bench_info info = { "2.56.0.459 (glide2x)", "VOODOO2 12MB SLI", "800X600 60HZ",
+                                    "Pentium, about 200 MHz" };
 static DWORD now = 10000;
 
 static int frames(int n, unsigned long us)
@@ -119,6 +120,9 @@ int main(void)
     frames(1, 1000005);                         /* a pause stays in the CSV */
     frames(1, 7);
     vo_bench_split(6000, 4000);
+    vo_bench_load(80);
+    vo_bench_load(91);
+    vo_bench_load(-1);
     CHECK(nfiles == 0);                         /* nothing on disk while recording */
     CHECK(vo_bench_key(now, &info) == 1);
     CHECK(nfiles == 2 && !strcmp(file[0].name, "_frametimes.csv") &&
@@ -139,6 +143,8 @@ int main(void)
     CHECK(strstr(p, "OS: Windows 4.10.2222\r\n"));
     CHECK(strstr(p, "Duration (s): 1.033\r\n"));
     CHECK(strstr(p, "Frames: 4\r\n"));
+    CHECK(strstr(p, "CPU: Pentium, about 200 MHz\r\n"));
+    CHECK(strstr(p, "CPU load percent: 85\r\n"));
     CHECK(strstr(p, "CPU ms average: 6.00\r\n"));
     CHECK(strstr(p, "Swap wait ms average: 4.00\r\n"));
     CHECK(strstr(p, "Pauses of 1 s or more, left out of the figures above: 1\r\n"));

@@ -25,6 +25,7 @@ static struct {
     vo_stats stats;
     vo_total time, cpu, wait;
     unsigned long splits, pauses;
+    unsigned long load_sum, loads;
     int full;
     const char *notice;
     DWORD notice_at;
@@ -192,6 +193,7 @@ static void write_summary(void)
     put_line("Glide: ", b.info.glide);
     put_line("Card: ", b.info.card);
     put_line("Resolution: ", b.info.mode);
+    put_line("CPU: ", b.info.cpu);
     put_os();
     put_num("Duration (s): ", b.time.ms, 3);
     put_num("Frames: ", b.n, 0);
@@ -204,6 +206,8 @@ static void write_summary(void)
         put_num("FPS worst second: ", s->low_sec10, 1);
     }
     put_num("Worst frame ms: ", s->worst_us / 100UL, 1);
+    if (b.loads != 0)
+        put_num("CPU load percent: ", b.load_sum / b.loads, 0);
     if (b.splits != 0) {
         put_num("CPU ms average: ", (vo_muldiv(b.cpu.ms, 1000UL, b.splits) + 5UL) / 10UL, 2);
         put_num("Swap wait ms average: ",
@@ -285,6 +289,7 @@ static void begin(DWORD now)
     b.state = RECORDING;
     b.since = now;
     b.n = b.splits = b.pauses = 0;
+    b.load_sum = b.loads = 0;
     b.full = 0;
     b.time.ms = b.time.us = 0;
     b.cpu.ms = b.cpu.us = 0;
@@ -322,6 +327,14 @@ void vo_bench_split(unsigned long cpu_us, unsigned long wait_us)
     b.splits++;
     vo_total_add(&b.cpu, cpu_us);
     vo_total_add(&b.wait, wait_us);
+}
+
+void vo_bench_load(int percent)
+{
+    if (b.state != RECORDING || percent < 0 || percent > 100)
+        return;
+    b.load_sum += (unsigned long)percent;
+    b.loads++;
 }
 
 int vo_bench_status(DWORD now, char *text, unsigned size)

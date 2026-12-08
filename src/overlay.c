@@ -7,6 +7,7 @@
 #include "vo_out.h"
 #include "vo_stats.h"
 #include "vo_bench.h"
+#include "vo_cpu.h"
 
 #define MAX_LINES 12
 #define LINE_CHARS VO_LINE_CHARS
@@ -60,6 +61,9 @@ static struct {
     int renderer;              /* R_GLIDE or R_LFB once initialised */
     vo_style style;            /* size, corner, margin, background, color */
     int show_fps, show_frame, show_info, show_res, show_mem, show_ram;
+    int show_cpu;
+    int cpu_mhz_logged;
+    unsigned long load_sum, load_samples;     /* session, in percent */
 
     /* hotkey (polled at most every 30 ms), e.g. Alt+R */
     int visible;
@@ -167,6 +171,21 @@ static void build_lines(win_t *v)
         vo_strlcat(t, sizeof t, " 0.1% ");
         cat_fixed1(t, sizeof t, vo_stats_low10(&g.session, 1000UL));
         add_line(v, t);
+    }
+    if (g.show_cpu) {
+        t[0] = '\0';
+        if (vo_cpu_load() >= 0) {
+            vo_strlcat(t, sizeof t, "LOAD ");
+            cat_u(t, sizeof t, (unsigned long)vo_cpu_load());
+            vo_strlcat(t, sizeof t, "% ");
+        }
+        if (vo_cpu_mhz() != 0) {
+            cat_u(t, sizeof t, vo_cpu_mhz());
+            vo_strlcat(t, sizeof t, "MHZ ");
+        }
+        vo_strlcat(t, sizeof t, vo_cpu_short());   /* last: it may be cut */
+        if (t[0] != '\0')
+            add_line(v, t);
     }
     if (g.show_info) {
         vo_strlcpy(t, sizeof t, "GLIDE ");
@@ -411,6 +430,12 @@ static void bench_info(const win_t *v, vo_bench_info *i)
         cat_u(i->mode, sizeof i->mode, (unsigned long)v->refresh_hz);
         vo_strlcat(i->mode, sizeof i->mode, "HZ");
     }
+    vo_strlcpy(i->cpu, sizeof i->cpu, vo_cpu_model());
+    if (vo_cpu_mhz() != 0) {
+        vo_strlcat(i->cpu, sizeof i->cpu, ", about ");
+        cat_u(i->cpu, sizeof i->cpu, vo_cpu_mhz());
+        vo_strlcat(i->cpu, sizeof i->cpu, " MHz");
+    }
 }
 
 /* Writing the files takes a while: the frame that contains it is not measured. */
@@ -501,6 +526,26 @@ void vo_core_swapped(void)
     }
 }
 
+/* Processor speed and load, a couple of times per second. */
+static void update_cpu(void)
+{
+    int load;
+
+    vo_cpu_sample();
+    if (!g.cpu_mhz_logged && vo_cpu_mhz() != 0) {
+        g.cpu_mhz_logged = 1;
+        vo_log_n("cpu: MHz, about ", vo_cpu_mhz());
+    }
+    load = vo_cpu_load();
+    if (load < 0)
+        return;
+    if (g.counting) {
+        g.load_sum += (unsigned long)load;
+        g.load_samples++;
+    }
+    vo_bench_load(load);
+}
+
 static void update_window(win_t *v, DWORD now, DWORD el)
 {
     MEMORYSTATUS ms;
@@ -524,6 +569,7 @@ static void update_window(win_t *v, DWORD now, DWORD el)
     v->frames = 0;
     v->win_worst10 = 0;
     v->t0 = now;
+    update_cpu();
     if (g.show_ram) {
         ms.dwLength = sizeof ms;
         GlobalMemoryStatus(&ms);
@@ -696,6 +742,8 @@ static void log_summary(void)
         log_fixed("session fps best second: ", s->best10);
         log_fixed("session fps worst second: ", s->low_sec10);
     }
+    if (g.load_samples != 0)
+        vo_log_n("session cpu load percent: ", g.load_sum / g.load_samples);
     if (g.split_frames != 0) {
         log_ms2("session cpu ms average: ",
                 vo_muldiv(g.cpu_total.ms, 1000UL, g.split_frames));
@@ -708,6 +756,7 @@ void vo_overlay_shutdown(void)
 {
     if (g.active) {
         vo_bench_stop(GetTickCount());
+        vo_cpu_stop();
         ab_finish();
         log_summary();
     }
@@ -731,6 +780,7 @@ void vo_core_reset(void)
     g.status[0] = '\0';
     ab_finish();
     log_summary();
+    vo_cpu_stop();
     for (i = 0; i < VO_BOARDS; i++)
         g.win[i].open = 0;
     g.slot = 0;
@@ -882,6 +932,7 @@ int vo_core_config(const char *ini)
     g.show_res = GetPrivateProfileIntA("overlay", "resolution", 0, ini) != 0;
     g.show_mem = GetPrivateProfileIntA("overlay", "memory", 0, ini) != 0;
     g.show_ram = GetPrivateProfileIntA("overlay", "ram", 0, ini) != 0;
+    g.show_cpu = GetPrivateProfileIntA("overlay", "cpu", 0, ini) != 0;
     g.visible = GetPrivateProfileIntA("overlay", "start_visible", 1, ini) != 0;
 
     read_hotkey(ini, "overlay", "hotkey_key", "hotkey_alt", "R", 1, &g.hot_vk, &g.hot_alt_vk);
@@ -930,6 +981,8 @@ int vo_core_renderer(const char *ini)
     vo_log_s("overlay: renderer ", g.renderer == R_GLIDE ? "glide" : "lfb");
     g.active = 1;
     vo_out_init(ini);
+    vo_cpu_init();
+    vo_log_s("cpu: ", vo_cpu_model());
     if (g.bench_vk != 0 && !vo_bench_init(ini))
         g.bench_vk = 0;
     return 1;

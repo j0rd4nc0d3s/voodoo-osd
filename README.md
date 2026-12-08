@@ -116,6 +116,7 @@ GLIDE 2.56.0.459            version of the real Glide DLL
 1024X768 60HZ               resolution and refresh rate requested by the game
 TEX 3.0/8MB FB 3.0/4MB      texture memory used / total, frame buffer used / total (per board)
 RAM 45/128MB                system memory in use / total
+LOAD 97% 3000MHZ INTEL PENTIUM 4   processor load, speed and model (cpu=1)
 ```
 
 Notes:
@@ -124,6 +125,7 @@ Notes:
 - **Texture "used" is an estimate:** the highest texture address the game has written, because Glide 2.x does not report real usage. **Frame buffer used is exact** (buffers × width × height × 2 bytes).
 - **CPU and WAIT** split the frame: CPU runs from the return of one `grBufferSwap` to the next call (the game and its Glide calls), WAIT is the time inside the swap (the card, or vsync). It is an indication, not a profiler: Glide queues swaps, and a game that waits by itself (`grBufferNumPending`, `grSstIdle`, LFB reads) shows that wait as CPU. The overlay's own drawing is in neither figure.
 - Times come from `QueryPerformanceCounter`, in microseconds. Without it, frame times fall back to millisecond-counted averages and the worst frame, CPU/WAIT and A/B are not available.
+- **LOAD** is the use of the whole processor, from the performance statistics of Windows 9x/ME (`GetSystemTimes` on NT systems). Many games spin while they wait, so 100% does not mean the processor is the limit: compare CPU and WAIT. The speed is measured once and is approximate. The model and speed are always in `glideovl.log` and in benchmark summaries.
 - **Worst frame** shows stutter that the FPS average hides.
 - Session statistics are written to `glideovl.log` when the game closes ([details](#session-statistics)).
 
@@ -188,7 +190,7 @@ Press **Alt + F11**: `REC IN 2` counts down (so the key press itself is not meas
 Two files appear in the [benchmarks folder](#output-folders), then `BENCH SAVED` (or `BENCH NOT SAVED`; `glideovl.log` says why):
 
 - `<game>_<date>_<time>_frametimes.csv`, in the format of Fraps: `Frame, Time (ms)`, with the time accumulated since the start;
-- `<game>_<date>_<time>_summary.txt`: game, Glide, card, resolution, Windows version, duration, frames, averages, 1% and 0.1% lows, best and worst second, CPU time against swap wait.
+- `<game>_<date>_<time>_summary.txt`: game, Glide, card, resolution, Windows version, processor and its load, duration, frames, averages, 1% and 0.1% lows, best and worst second, CPU time against swap wait.
 
 Frame times are kept in memory while recording and written at the end, so the disk does not disturb the run; the game pauses briefly while they are written. Frames of a second or more (loads) stay in the CSV but are left out of the averages and lows.
 
@@ -258,7 +260,7 @@ All keys are optional. The file is read once, when the game starts.
 | `[overlay] hotkey_alt` | `1` | `1` = either Alt key, `2` = left Alt only (Windows 9x may not tell them apart), `0` = the key alone |
 | `[overlay] ab_key` · `ab_shift` · `ab_alt` | `1` · `1` · `0` | A/B mode hotkey: key (as `hotkey_key`), require Shift, require Alt (as `hotkey_alt`). The game receives the keys too |
 | `[overlay] fps` · `frametime` | `1` | FPS; frame times and CPU/wait |
-| `[overlay] info` · `resolution` · `memory` · `ram` | `0` | Extra lines; each one [costs drawing time](#performance-impact) |
+| `[overlay] info` · `resolution` · `memory` · `ram` · `cpu` | `0` | Extra lines; each one [costs drawing time](#performance-impact) |
 
 ### Output folders
 

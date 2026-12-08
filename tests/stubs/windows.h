@@ -90,4 +90,15 @@ void GetLocalTime(SYSTEMTIME *);
 BOOL GetVersionExA(OSVERSIONINFOA *);
 BOOL WriteFile(HANDLE, const void *, DWORD, DWORD *, void *);
 BOOL CloseHandle(HANDLE);
+/* src/cpu.c */
+typedef long LONG;
+typedef void *HKEY;
+typedef unsigned char *LPBYTE;
+typedef struct { DWORD dwLowDateTime, dwHighDateTime; } FILETIME;
+#define HKEY_DYN_DATA ((HKEY)6)
+#define KEY_READ 0x20019U
+#define ERROR_SUCCESS 0L
+LONG RegOpenKeyExA(HKEY, const char *, DWORD, DWORD, HKEY *);
+LONG RegQueryValueExA(HKEY, const char *, DWORD *, DWORD *, LPBYTE, DWORD *);
+LONG RegCloseKey(HKEY);
 #endif
