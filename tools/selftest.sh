@@ -183,7 +183,7 @@ same_image() {
 }
 
 # Only lines whose content does not depend on timing or on the machine.
-fixed='fps=0\r\nframetime=0\r\nram=0\r\n'
+fixed='fps=0\r\nframetime=0\r\nram=0\r\ninfo=1\r\nresolution=1\r\nmemory=1\r\n'
 # 80 frames x 10 ms: longer than the 500 ms the overlay needs to show its first text.
 timing="SELFTEST_FRAMES=80 FAKEGLIDE_SWAP_US=10000"
 
@@ -278,7 +278,7 @@ run_game renderer-default "$fixed" $timing
 drawn_with glide
 
 # shellcheck disable=SC2086
-run_game all-lines "" $timing
+run_game all-lines 'info=1\r\nresolution=1\r\nmemory=1\r\nram=1\r\n' $timing
 healthy_start
 stat_gt0 pixels_in_corner
 stat_is pixels_elsewhere 0

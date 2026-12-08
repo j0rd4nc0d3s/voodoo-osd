@@ -878,10 +878,10 @@ int vo_core_config(const char *ini)
     read_style(ini);
     g.show_fps = GetPrivateProfileIntA("overlay", "fps", 1, ini) != 0;
     g.show_frame = GetPrivateProfileIntA("overlay", "frametime", 1, ini) != 0;
-    g.show_info = GetPrivateProfileIntA("overlay", "info", 1, ini) != 0;
-    g.show_res = GetPrivateProfileIntA("overlay", "resolution", 1, ini) != 0;
-    g.show_mem = GetPrivateProfileIntA("overlay", "memory", 1, ini) != 0;
-    g.show_ram = GetPrivateProfileIntA("overlay", "ram", 1, ini) != 0;
+    g.show_info = GetPrivateProfileIntA("overlay", "info", 0, ini) != 0;
+    g.show_res = GetPrivateProfileIntA("overlay", "resolution", 0, ini) != 0;
+    g.show_mem = GetPrivateProfileIntA("overlay", "memory", 0, ini) != 0;
+    g.show_ram = GetPrivateProfileIntA("overlay", "ram", 0, ini) != 0;
     g.visible = GetPrivateProfileIntA("overlay", "start_visible", 1, ini) != 0;
 
     read_hotkey(ini, "overlay", "hotkey_key", "hotkey_alt", "R", 1, &g.hot_vk, &g.hot_alt_vk);

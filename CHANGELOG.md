@@ -20,6 +20,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- By default the overlay shows only FPS, frame time and CPU/wait: `info`, `resolution`, `memory` and `ram` are now `0`, because every line costs drawing time (about 10% of the frame with everything on in a Voodoo2 SLI test, about 2% with three lines). Set them to `1` to get them back.
 - The session summary now starts after `skip_seconds`, replaces the 500 ms minimum and maximum with the best and worst second, and is rewritten if the game reopens its window.
 
 ## [0.2.0] - 2026-12-08

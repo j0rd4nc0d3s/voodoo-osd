@@ -35,10 +35,13 @@ static DWORD fake_tick;
 DWORD GetTickCount(void) { return fake_tick; }
 static int ini_margin = -1000;      /* -1000 = not in the INI */
 static int ini_skip = 0, ini_show_stats = 0;
+static int ini_all_lines = 1;       /* 0 = leave the line keys at their defaults */
 UINT GetPrivateProfileIntA(const char *s, const char *k, int d, const char *f)
 { (void)f;
   if (!strcmp(s, "stats") && !strcmp(k, "skip_seconds")) return (UINT)ini_skip;
   if (!strcmp(s, "stats") && !strcmp(k, "show")) return (UINT)ini_show_stats;
+  if (ini_all_lines && (!strcmp(k, "info") || !strcmp(k, "resolution") ||
+                        !strcmp(k, "memory") || !strcmp(k, "ram"))) return 1;
   return (UINT)(!strcmp(k, "margin") && ini_margin != -1000 ? ini_margin : d); }
 DWORD GetFileVersionInfoSizeA(LPSTR p, DWORD *h) { (void)p; (void)h; return 100; }
 BOOL GetFileVersionInfoA(LPSTR p, DWORD a, DWORD b, void *buf)
@@ -577,6 +580,18 @@ static void test_benchmark(void)
     CHECK(out_files == 6);
 }
 
+/* Out of the box: only FPS, frame time and CPU/wait, the cheap overlay. */
+static void test_default_lines(void)
+{
+    ini_all_lines = 0;
+    restart("lfb", NULL, NULL);
+    CHECK(((fn_winopen)hook("_grSstWinOpen@28"))(0, 0, 0, 0, 0, 2, 1) == 1);
+    run_frames(120, 10);
+    CHECK(g.win[0].nlines == 3);
+    CHECK(strncmp(g.win[0].line[2], "CPU ", 4) == 0);
+    ini_all_lines = 1;
+}
+
 int main(void)
 {
     GrHwConfiguration hw;
@@ -715,6 +730,7 @@ int main(void)
     test_session();
     test_voodoo2_name();
     test_benchmark();
+    test_default_lines();
     printf(failed ? "%d FAILED\n" : "all overlay tests passed\n", failed);
     return failed != 0;
 }
