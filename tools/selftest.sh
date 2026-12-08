@@ -315,6 +315,40 @@ same_image "bg-lfb-sli0.bmp"
 run_game ab-unused "$fixed" $timing
 if grep -q '^ab ' "$dir/glideovl.log"; then fail "A/B lines without pressing Shift+1"; fi
 
+# ---- output folders ----
+# wpath <unix path>: the Windows path, with the backslashes doubled for printf %b
+wpath() { winepath -w "$1" | sed 's/\\/\\\\/g'; }
+
+# shellcheck disable=SC2086
+run_game output-default "$fixed" $timing
+[ -d "$dir/voodoo-osd/Benchmarks" ] || fail "no default benchmarks folder"
+[ -d "$dir/voodoo-osd/Screenshots" ] || fail "no default screenshots folder"
+v=$(find "$dir/voodoo-osd" -type f | wc -l)
+[ "$v" -eq 0 ] || fail "$v files left in the output folders"
+
+# shellcheck disable=SC2086
+run_game output-custom \
+    "${fixed}[output]\r\nbenchmarks_dir=$(wpath "$tmp/my bench/a")\r\nscreenshots_dir=$(wpath "$tmp/shots")\r\n" \
+    $timing
+[ -d "$tmp/my bench/a" ] || fail "configured benchmarks folder not created"
+[ -d "$tmp/shots" ] || fail "configured screenshots folder not created"
+[ ! -d "$dir/voodoo-osd" ] || fail "default folders created although both are configured"
+
+# shellcheck disable=SC2086
+run_game output-invalid \
+    "${fixed}[output]\r\nbenchmarks_dir=C:\\\\windows\\\\vo\r\nscreenshots_dir=..\\\\shots\r\n" \
+    $timing
+log_has "output: invalid value, using the default for benchmarks_dir"
+log_has "output: reason: inside the Windows or system folder"
+log_has "output: invalid value, using the default for screenshots_dir"
+[ ! -e "$WINEPREFIX/drive_c/windows/vo" ] || fail "a folder was made inside C:\\windows"
+[ -d "$dir/voodoo-osd/Benchmarks" ] || fail "no fallback benchmarks folder"
+[ -d "$dir/voodoo-osd/Screenshots" ] || fail "no fallback screenshots folder"
+
+# shellcheck disable=SC2086
+run_game output-disabled 'enabled=0\r\n' $timing
+[ ! -d "$dir/voodoo-osd" ] || fail "folders created in pass-through mode"
+
 # ---- every Glide 2.x family ----
 # pci <device id>|none: what the registry of the Wine prefix says is installed
 pci_key='HKLM\SYSTEM\CurrentControlSet\Enum\PCI'
