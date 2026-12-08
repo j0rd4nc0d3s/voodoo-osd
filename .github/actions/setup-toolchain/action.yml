@@ -1,7 +1,7 @@
 name: Setup toolchain
 description: >-
   Install Open Watcom 2.0 (pinned dated release, SHA-256 verified) and fetch the
-  Glide 2.x headers (pinned commit, SHA-256 verified). Requires the repository to
+  Glide headers (pinned commit, SHA-256 verified). Requires the repository to
   be checked out first.
 
 runs:
@@ -41,6 +41,6 @@ runs:
           *) echo "::error::Open Watcom compiler did not start"; exit 1 ;;
         esac
 
-    - name: Fetch Glide 2.x headers
+    - name: Fetch Glide headers
       shell: bash
-      run: tools/fetch-glide-headers.sh third_party/glide2x
+      run: tools/fetch-glide-headers.sh third_party

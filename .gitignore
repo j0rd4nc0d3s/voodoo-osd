@@ -16,7 +16,7 @@ build/
 
 # Binarios y headers de terceros (no redistribuir)
 ref/
-third_party/glide2x/
+third_party/
 *.dll
 
 # Runtime

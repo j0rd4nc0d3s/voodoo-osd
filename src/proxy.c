@@ -139,8 +139,7 @@ static BOOL attach(HINSTANCE self)
         if (p != NULL) {
             vo_tbl[i] = (void *)p;
         } else {
-            if (missing < 8)
-                vo_log_s("missing export (stub returns 0): ", vo_names[i]);
+            vo_log_s("missing export (stub returns 0): ", vo_names[i]);
             missing++;
         }
     }

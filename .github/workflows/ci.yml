@@ -126,6 +126,9 @@ jobs:
         with:
           persist-credentials: false
 
+      - name: Export lists are the union of the per-family lists
+        run: tools/check-lists.sh
+
       - name: Detect inputs
         id: in
         run: |

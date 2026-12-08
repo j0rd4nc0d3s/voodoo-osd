@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Export lists per card family (`exports/`), generated from the official drivers; `glide2x.dll` now exports their union. A function the installed driver lacks is a stub that returns 0, and `glideovl.log` names each one.
 - Overlay options in `glideovl.ini`: `corner`, `margin`, `color` and a semi-transparent `background` (on by default).
 - `[overlay] renderer = auto | glide | lfb`, with fallback to `lfb` if the Glide renderer cannot start.
 - A/B mode (Shift+1, `ab_key`/`ab_shift`/`ab_alt` in `glideovl.ini`): switch between drawing the overlay and only measuring; `glideovl.log` records each stretch and the cost of the overlay in ms/frame and %.
