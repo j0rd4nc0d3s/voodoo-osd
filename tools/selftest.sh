@@ -323,13 +323,8 @@ log_has "ab segment 3 (overlay): "
 cost_between 2.0 6.0
 same_image "bg-lfb-sli0.bmp"
 
-# CPU and wait: the fake game does almost nothing, the fake swap takes 10 ms
-run_game cpu-wait '[stats]\r\nskip_seconds=0\r\nshow=1\r\n' SELFTEST_FRAMES=300 FAKEGLIDE_SWAP_US=10000
-v=$(tr -d '\r' < "$dir/glideovl.log" | sed -n 's/^session swap wait ms average: //p')
-awk -v v="${v:-0}" 'BEGIN { exit !(v >= 9.5 && v <= 16) }' || fail "swap wait '$v' ms, expected ~10"
-v=$(tr -d '\r' < "$dir/glideovl.log" | sed -n 's/^session cpu ms average: //p')
-awk -v v="${v:-99}" 'BEGIN { exit !(v >= 0 && v <= 5) }' || fail "cpu time '$v' ms, expected ~0"
-
+# session statistics, with the optional line on screen
+run_game stats '[stats]\r\nskip_seconds=0\r\nshow=1\r\n' SELFTEST_FRAMES=300 FAKEGLIDE_SWAP_US=10000
 for line in "session fps average: " "session fps 1% low: " "session fps 0.1% low: " \
     "session fps best second: " "session fps worst second: "; do
     log_has "$line"
@@ -392,7 +387,7 @@ check_bench() {
     tr -d '\r' < "$csv" | awk -F', ' -v n="$n" 'END { a = $2 / n; exit !(a >= 9.5 && a <= 16) }' ||
         fail "average frame time in the CSV is not ~10 ms"
     for line in "Game: fakegame" "Glide: 2.99.0.1 (glide2x)" "Resolution: 640X480" \
-        "OS: Windows" "FPS 1% low: " "Swap wait ms average: "; do
+        "OS: Windows" "FPS 1% low: " "Worst frame ms: "; do
         grep -qF "$line" "$txt" || fail "summary lacks '$line'"
     done
 }

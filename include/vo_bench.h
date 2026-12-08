@@ -26,9 +26,6 @@ int vo_bench_key(DWORD now, const vo_bench_info *info);
  * were written. */
 int vo_bench_frame(DWORD now, unsigned long us);
 
-/* CPU time and swap wait of a frame; counted only while recording. */
-void vo_bench_split(unsigned long cpu_us, unsigned long wait_us);
-
 /* The window or the game is closing: write what there is. 1 = wrote. */
 int vo_bench_stop(DWORD now);
 

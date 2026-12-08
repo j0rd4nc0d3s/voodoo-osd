@@ -105,12 +105,11 @@ Delete `glide2x.dll`, `glide3x.dll`, `glideovl.ini`, `glideovl.log` and the `voo
 
 When the overlay is hidden it draws nothing at all.
 
-What each line means (only the first three are on by default; see [Performance impact](#performance-impact) before adding more):
+What each line means (only the first two are on by default; see [Performance impact](#performance-impact) before adding more):
 
 ```
 FPS 60.0                    frames per second, updated every half second
 FRAME 16.7 MAX 33.4 MS      average frame time and the worst frame of that half second
-CPU 5.1 WAIT 11.6 MS        game time between swaps / time inside grBufferSwap
 GLIDE 2.56.0.459            version of the real Glide DLL
 2X VOODOO2 12MB SLI         card, memory of ONE board, SLI on/off ("2X" = two boards in SLI)
 1024X768 60HZ               resolution and refresh rate requested by the game
@@ -122,8 +121,7 @@ Notes:
 
 - **SLI:** textures are duplicated on both boards, so the texture total is that of one board (8 MB on a 12 MB Voodoo2). The frame buffer is split between the boards, so each one holds half of it.
 - **Texture "used" is an estimate:** the highest texture address the game has written, because Glide 2.x does not report real usage. **Frame buffer used is exact** (buffers × width × height × 2 bytes).
-- **CPU and WAIT** split the frame: CPU runs from the return of one `grBufferSwap` to the next call (the game and its Glide calls), WAIT is the time inside the swap (the card, or vsync). It is an indication, not a profiler: Glide queues swaps, and a game that waits by itself (`grBufferNumPending`, `grSstIdle`, LFB reads) shows that wait as CPU. The overlay's own drawing is in neither figure.
-- Times come from `QueryPerformanceCounter`, in microseconds. Without it, frame times fall back to millisecond-counted averages and the worst frame, CPU/WAIT and A/B are not available.
+- Times come from `QueryPerformanceCounter`, in microseconds. Without it, frame times fall back to millisecond-counted averages and the worst frame and A/B are not available.
 - **Worst frame** shows stutter that the FPS average hides.
 - Session statistics are written to `glideovl.log` when the game closes ([details](#session-statistics)).
 
@@ -144,15 +142,15 @@ A "missing" export is one that your card's driver does not have and another fami
 
 **Drawing the overlay is not free, and the cost grows with the amount of text.** Counting and timing frames costs next to nothing; the price is drawing the characters, every frame.
 
-| What is on screen | Triangles per frame | Time inside the proxy per frame | Frame time, compared with not drawing |
-|---|---|---|---|
-| Nothing (measure only, or hidden with Alt + R) | 0 | 0.04 ms | reference (about 69 FPS) |
-| 3 lines: FPS, frame time, CPU/wait | about 440 | about 0.6 ms | about +0.3 ms (+2%) |
-| 9 lines: all of them plus `[stats] show=1` | about 1500 | about 2.9 ms | about +1.4 ms (+10%) |
+| What is on screen | Triangles per frame | Frame time, compared with not drawing |
+|---|---|---|
+| Nothing (measure only, or hidden with Alt + R) | 0 | reference (about 69 FPS) |
+| 3 lines | about 440 | about +0.3 ms (+2%) |
+| 9 lines | about 1500 | about +1.4 ms (+10%) |
 
-*Time inside the proxy* is the frame time minus CPU time and swap wait. Part of it may be time the card would have made the game wait anyway, which is why the effect on the frame time is smaller.
+**By default only 2 lines are shown** (FPS and frame time, about 270 triangles); that exact set has not been measured. Everything else is off: turning it on costs more. To measure a game without any drawing cost, hide the overlay with **Alt + R** (recording and statistics keep working, and only the `REC` indicator is drawn while recording).
 
-**By default only the 3 lines of the middle row are shown.** The rest (`info`, `resolution`, `memory`, `ram`, `[stats] show`) is off: turning it on costs more, up to the last row. To measure a game without any drawing cost, hide the overlay with **Alt + R** (recording and statistics keep working, and only the `REC` indicator is drawn while recording).
+The cost also depends on the scene: in heavy ones the time spent drawing the overlay has been seen to rise to several milliseconds, probably because the card is behind. Check your own game with the A/B mode.
 
 Test system (one machine, one game: take the figures as a guide, not a guarantee):
 
@@ -167,13 +165,13 @@ Test system (one machine, one game: take the figures as a guide, not a guarantee
 | System | Windows 98 SE (4.10.2222 A) |
 | Game | Unreal Gold, 1024x768, vsync off, development build after 0.2.0 |
 
-The runs were played by hand, not replayed from a demo, so the frame time differences are approximate (the *time inside the proxy* depends much less on the scene). A slower processor should pay more milliseconds; that has not been measured. To measure your own system, use the [A/B mode](#measuring-the-overlays-cost).
+The runs were played by hand, not replayed from a demo, so the differences are approximate. A slower processor should pay more milliseconds; that has not been measured. To measure your own system, use the [A/B mode](#measuring-the-overlays-cost).
 
 ## Session statistics
 
 Measured from `[stats] skip_seconds` (20 by default) after the first frame, to leave out logos and intros. `glideovl.log` gets, each time a window closes (the last block is the whole session):
 
-- average FPS and frame time, worst frame, average CPU time and swap wait;
+- average FPS and frame time, worst frame;
 - **1% low** and **0.1% low**: the average FPS of the slowest 1% (0.1%) of the frames. Other tools may define these as percentiles, so compare like with like;
 - **best** and **worst second**: FPS over consecutive one-second stretches.
 
@@ -188,7 +186,7 @@ Press **Alt + F11**: `REC IN 2` counts down (so the key press itself is not meas
 Two files appear in the [benchmarks folder](#output-folders), then `BENCH SAVED` (or `BENCH NOT SAVED`; `glideovl.log` says why):
 
 - `<game>_<date>_<time>_frametimes.csv`, in the format of Fraps: `Frame, Time (ms)`, with the time accumulated since the start;
-- `<game>_<date>_<time>_summary.txt`: game, Glide, card, resolution, Windows version, duration, frames, averages, 1% and 0.1% lows, best and worst second, CPU time against swap wait.
+- `<game>_<date>_<time>_summary.txt`: game, Glide, card, resolution, Windows version, duration, frames, averages, 1% and 0.1% lows, best and worst second.
 
 Frame times are kept in memory while recording and written at the end, so the disk does not disturb the run; the game pauses briefly while they are written. Frames of a second or more (loads) stay in the CSV but are left out of the averages and lows.
 
@@ -257,7 +255,7 @@ All keys are optional. The file is read once, when the game starts.
 | `[overlay] hotkey_key` | `R` | A letter, a digit, `F1`…`F12`, or `none` to disable the hotkey |
 | `[overlay] hotkey_alt` | `1` | `1` = either Alt key, `2` = left Alt only (Windows 9x may not tell them apart), `0` = the key alone |
 | `[overlay] ab_key` · `ab_shift` · `ab_alt` | `1` · `1` · `0` | A/B mode hotkey: key (as `hotkey_key`), require Shift, require Alt (as `hotkey_alt`). The game receives the keys too |
-| `[overlay] fps` · `frametime` | `1` | FPS; frame times and CPU/wait |
+| `[overlay] fps` · `frametime` | `1` | FPS; average and worst frame time |
 | `[overlay] info` · `resolution` · `memory` · `ram` | `0` | Extra lines; each one [costs drawing time](#performance-impact) |
 
 ### Output folders
@@ -328,5 +326,5 @@ The DLL lives inside the process of a game, so it is written defensively (bounde
 - **Uso:** **Alt + R** muestra u oculta el overlay y **Shift + 1** compara con y sin dibujarlo (el coste queda en `glideovl.log`). Todo se configura en `glideovl.ini` (qué líneas, tamaño, esquina, color y fondo del texto, el método de dibujado, la tecla, o `enabled=0` para desactivarlo).
 - **Carpetas de salida:** `[output] benchmarks_dir` y `screenshots_dir` (por defecto, dentro de `voodoo-osd\` junto a la DLL). Rutas completas en un disco local; si no son válidas se usan las de por defecto y `glideovl.log` dice por qué.
 - **Desinstalación:** borra esos ficheros (y `glideovl.log` y la carpeta `voodoo-osd`) de la carpeta del juego.
-- **Rendimiento:** dibujar el overlay tiene un coste que crece con el texto. En el [equipo de prueba](#performance-impact) (Voodoo2 SLI, Unreal Gold a 1024x768): unos 0,3 ms por frame (2 %) con 3 líneas y unos 1,4 ms (10 %) con 9. Por defecto solo se muestran 3 (FPS, tiempo de frame y CPU/espera); activar `info`, `resolution`, `memory`, `ram` o las estadísticas cuesta más. Para no pagar nada, ocúltalo con **Alt + R**.
+- **Rendimiento:** dibujar el overlay tiene un coste que crece con el texto. En el [equipo de prueba](#performance-impact) (Voodoo2 SLI, Unreal Gold a 1024x768): unos 0,3 ms por frame (2 %) con 3 líneas y unos 1,4 ms (10 %) con 9. Por defecto solo se muestran 2 (FPS y tiempo de frame); activar `info`, `resolution`, `memory`, `ram` o las estadísticas cuesta más. Para no pagar nada, ocúltalo con **Alt + R**.
 - **Verificación:** `sha256sum -c SHA256SUMS` y `gh attestation verify <zip> --repo j0rd4nc0d3s/voodoo-osd`. Descarga solo desde la página de Releases: una DLL proxy puede dar falsos positivos en el antivirus, y la verificación es la forma de comprobar que el fichero es el legítimo.

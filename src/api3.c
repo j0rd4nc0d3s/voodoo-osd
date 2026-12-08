@@ -172,15 +172,11 @@ static void opened(FxU32 ctx, FxI32 refresh, FxU32 pixfmt, int buffers)
 
 static void FX_CALL hk_swap(FxU32 interval)
 {
-    int inner = vo_layer_inner();
-
-    if (!inner)
+    if (!vo_layer_inner())
         vo_core_swap((int)interval);
     vo_layer_enter();
     a.swap(interval);
     vo_layer_leave();
-    if (!inner)
-        vo_core_swapped();
 }
 
 static void FX_CALL hk_select(int which)
