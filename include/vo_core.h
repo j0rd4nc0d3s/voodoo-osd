@@ -5,6 +5,7 @@
 
 #include "vo_draw.h"
 #include "vo_card.h"
+#include "vo_texmem.h"
 
 #define VO_BOARDS 4     /* windows tracked: one per board or Glide 3 context */
 #define VO_TMUS 3
@@ -31,7 +32,7 @@ void vo_core_open(FxU32 w, FxU32 h, int buffers, int bytes_per_pixel,
 void vo_core_close(void);                   /* the current slot */
 void vo_core_reset(void);                   /* Glide shut down: every slot */
 void vo_core_card(int slot, const vo_card *c);
-void vo_core_tex(int tmu, FxU32 end);
+void vo_core_tex(int tmu, FxU32 from, FxU32 to);   /* texture memory written */
 void vo_core_swap(int interval);            /* call just before the real swap */
 
 #endif

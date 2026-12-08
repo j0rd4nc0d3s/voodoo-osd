@@ -36,7 +36,7 @@
 
 #define MAX_W 1024
 #define MAX_H 768
-#define CROP_W 320
+#define CROP_W 384
 #define CROP_H 128
 
 extern unsigned long fk_stub_calls[FK_STUBS];
@@ -611,6 +611,15 @@ void __stdcall fk_grTexDownloadMipMapLevel(GrChipID_t tmu, FxU32 start, GrLOD_t 
     (void)tmu; (void)start; (void)lod; (void)large_lod; (void)aspect; (void)fmt;
     (void)even_odd; (void)data;
     n_dllevel++;
+}
+
+void __stdcall fk_grTexDownloadMipMapLevelPartial(GrChipID_t tmu, FxU32 start, GrLOD_t lod,
+                                                  GrLOD_t large_lod, GrAspectRatio_t aspect,
+                                                  GrTextureFormat_t fmt, FxU32 even_odd,
+                                                  void *data, int first_row, int last_row)
+{
+    (void)tmu; (void)start; (void)lod; (void)large_lod; (void)aspect; (void)fmt;
+    (void)even_odd; (void)data; (void)first_row; (void)last_row;
 }
 
 FxU32 __stdcall fk_grTexTextureMemRequired(FxU32 even_odd, GrTexInfo *info)

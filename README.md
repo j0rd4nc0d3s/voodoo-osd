@@ -111,7 +111,7 @@ What is on screen by default, with the names in orange and the values in white:
 FPS      78.0               frames per second, updated every half second
 1% LOW   60.8               slowest 1% of the frames, since the session started
 0.1%     44.2               slowest 0.1%
-MEM 1.7/8MB FB 3.0/4MB      texture memory used / total, frame buffer used / total (per board)
+MEM 1.2/4 0.5/4MB FB 3.0/4MB   texture memory used / total of each TMU, frame buffer used / total (per board)
 GLIDE 2.56.0.2105           version of the real Glide DLL
 2X VOODOO2 12MB SLI         card, memory of ONE board, SLI on/off ("2X" = two boards in SLI)
 ```
@@ -121,7 +121,7 @@ Optional lines: `FRAME 11.06 MS` (average frame time), the resolution (`1024X768
 Notes:
 
 - **SLI:** textures are duplicated on both boards, so the texture total is that of one board (8 MB on a 12 MB Voodoo2). The frame buffer is split between the boards, so each one holds half of it.
-- **Texture "used" is an estimate:** the highest texture address the game has written, because Glide 2.x does not report real usage. **Frame buffer used is exact** (buffers × width × height × 2 bytes).
+- **Texture "used"** is the memory the game has written to since the window opened, following each download and its address range, per TMU. Glide has no call to free texture memory, so the figure does not go down when a game reuses it. Textures loaded through Glide's `gu` utility functions are not seen. Palettes and NCC tables (`grTexDownloadTable`) do not take texture memory. On cards with unified memory only the total used is shown. **Frame buffer used is exact** (buffers × width × height × 2 bytes).
 - The processor model and its approximate speed go to `glideovl.log` and to benchmark summaries.
 - Times come from `QueryPerformanceCounter`, in microseconds. Without it, frame times fall back to millisecond-counted averages and the worst frame and A/B are not available.
 - `1% LOW` and `0.1%` show `--` for the first `skip_seconds` (20) of the [session](#session-statistics).

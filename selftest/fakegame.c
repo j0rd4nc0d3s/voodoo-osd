@@ -257,7 +257,7 @@ static int run(void)
     for (i = 0; i < sizeof ti; i++)
         p[i] = 0;
     dlmip(0, 0, 0, &ti);
-    dllevel(1, 0, 0, 0, 0, 0, 0, NULL);
+    dllevel(1, 0, 0, 0, 0, 0, GR_MIPMAPLEVELMASK_BOTH, NULL);
     for (f = 0; f < frames; f++) {
         if (reopen != 0 && f == frames / 2) {   /* a resolution change */
             CLOSE();

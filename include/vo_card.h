@@ -29,6 +29,7 @@ typedef struct {
     int board;          /* the one in use, from 0 */
     int chips;          /* VSA-100 chips; 0 = unknown */
     int fb_mb, tex_mb;  /* separate frame buffer and texture memory; 0 = unknown */
+    int tmus;           /* texture units sharing tex_mb equally; 0 = unknown */
     int uma_mb;         /* unified memory per chip; 0 = unknown */
     char name[16];      /* VO_CARD_OTHER */
 } vo_card;

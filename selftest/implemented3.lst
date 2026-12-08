@@ -36,5 +36,6 @@ _grSstWinOpen@28
 _grTexCalcMemRequired@16
 _grTexDownloadMipMap@16
 _grTexDownloadMipMapLevel@32
+_grTexDownloadMipMapLevelPartial@40
 _grTexTextureMemRequired@8
 _grVertexLayout@12

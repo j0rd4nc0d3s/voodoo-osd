@@ -4,7 +4,7 @@
  *   grSstSelect           the board in use: the overlay follows it
  *   grSstWinOpen/Close    window state and screen size
  *   grGlideShutdown       forget every window
- *   grTexDownload*        track the highest texture address written per TMU
+ *   grTexDownload*        track the texture memory written per TMU
  * If a needed function is missing or the INI disables it, nothing is hooked. */
 #include "vo_core.h"
 
@@ -18,7 +18,8 @@ typedef void   (FX_CALL *fn_dlmip)(GrChipID_t, FxU32, FxU32, GrTexInfo *);
 typedef void   (FX_CALL *fn_dllevel)(GrChipID_t, FxU32, GrLOD_t, GrLOD_t,
                                      GrAspectRatio_t, GrTextureFormat_t, FxU32, void *);
 typedef FxU32  (FX_CALL *fn_memreq)(FxU32, GrTexInfo *);
-typedef FxU32  (FX_CALL *fn_calc)(GrLOD_t, GrLOD_t, GrAspectRatio_t, GrTextureFormat_t);
+typedef void   (FX_CALL *fn_dlpart)(GrChipID_t, FxU32, GrLOD_t, GrLOD_t, GrAspectRatio_t,
+                                    GrTextureFormat_t, FxU32, void *, int, int);
 typedef FxU32  (FX_CALL *fn_dim)(void);
 
 static struct {
@@ -30,7 +31,8 @@ static struct {
     fn_dlmip dlmip;
     fn_dllevel dllevel;
     fn_memreq memreq;
-    fn_calc calc;
+    fn_dlpart dlpart;          /* NULL = the DLL has none */
+    vo_fn_calc calc;
     fn_dim width;
     fn_dim height;
 
@@ -89,6 +91,7 @@ static void describe(int b, vo_card *c)
         c->fb_mb = v->fbRam;
         for (t = 0; t < v->nTexelfx && t < GLIDE_NUM_TMU; t++)
             c->tex_mb += v->tmuConfig[t].tmuRam;
+        c->tmus = t;
         break;
     case GR_SSTTYPE_SST96:
         c->kind = VO_CARD_RUSH;
@@ -200,7 +203,16 @@ static void FX_CALL hk_dlmip(GrChipID_t tmu, FxU32 start, FxU32 even_odd, GrTexI
 {
     a.dlmip(tmu, start, even_odd, info);
     if (info != NULL)
-        vo_core_tex((int)tmu, start + a.memreq(even_odd, info));
+        vo_core_tex((int)tmu, start, start + a.memreq(even_odd, info));
+}
+
+static void tex_level(GrChipID_t tmu, FxU32 start, GrLOD_t this_lod, GrLOD_t large_lod,
+                      GrAspectRatio_t aspect, GrTextureFormat_t fmt, FxU32 even_odd)
+{
+    unsigned long from, to;
+
+    if (vo_tex_level(a.calc, this_lod, large_lod, aspect, fmt, even_odd, start, &from, &to))
+        vo_core_tex((int)tmu, from, to);
 }
 
 static void FX_CALL hk_dllevel(GrChipID_t tmu, FxU32 start, GrLOD_t this_lod,
@@ -208,7 +220,17 @@ static void FX_CALL hk_dllevel(GrChipID_t tmu, FxU32 start, GrLOD_t this_lod,
                                GrTextureFormat_t fmt, FxU32 even_odd, void *data)
 {
     a.dllevel(tmu, start, this_lod, large_lod, aspect, fmt, even_odd, data);
-    vo_core_tex((int)tmu, start + a.calc(this_lod, this_lod, aspect, fmt));
+    tex_level(tmu, start, this_lod, large_lod, aspect, fmt, even_odd);
+}
+
+/* Some rows of a level: the whole level is the game's by now. */
+static void FX_CALL hk_dlpart(GrChipID_t tmu, FxU32 start, GrLOD_t this_lod,
+                              GrLOD_t large_lod, GrAspectRatio_t aspect,
+                              GrTextureFormat_t fmt, FxU32 even_odd, void *data,
+                              int first_row, int last_row)
+{
+    a.dlpart(tmu, start, this_lod, large_lod, aspect, fmt, even_odd, data, first_row, last_row);
+    tex_level(tmu, start, this_lod, large_lod, aspect, fmt, even_odd);
 }
 
 void vo_overlay_init(const char *ini, const char *real_dll_path)
@@ -226,7 +248,8 @@ void vo_overlay_init(const char *ini, const char *real_dll_path)
     a.dlmip = (fn_dlmip)vo_real_proc("_grTexDownloadMipMap@16");
     a.dllevel = (fn_dllevel)vo_real_proc("_grTexDownloadMipMapLevel@32");
     a.memreq = (fn_memreq)vo_real_proc("_grTexTextureMemRequired@8");
-    a.calc = (fn_calc)vo_real_proc("_grTexCalcMemRequired@16");
+    a.calc = (vo_fn_calc)vo_real_proc("_grTexCalcMemRequired@16");
+    a.dlpart = (fn_dlpart)vo_real_proc("_grTexDownloadMipMapLevelPartial@40");
     a.width = (fn_dim)vo_real_proc("_grSstScreenWidth@0");
     a.height = (fn_dim)vo_real_proc("_grSstScreenHeight@0");
 
@@ -250,7 +273,9 @@ void vo_overlay_init(const char *ini, const char *real_dll_path)
         vo_install("_grSstWinClose@0", (void *)hk_winclose) &&
         vo_install("_grGlideShutdown@0", (void *)hk_shutdown) &&
         vo_install("_grTexDownloadMipMap@16", (void *)hk_dlmip) &&
-        vo_install("_grTexDownloadMipMapLevel@32", (void *)hk_dllevel))
+        vo_install("_grTexDownloadMipMapLevel@32", (void *)hk_dllevel) &&
+        (a.dlpart == NULL ||
+         vo_install("_grTexDownloadMipMapLevelPartial@40", (void *)hk_dlpart)))
         vo_log("overlay: hooks installed");
     else
         vo_log("overlay: failed to install hooks");
