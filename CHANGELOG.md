@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-09
+
+Benchmark recording, screenshots, 1% and 0.1% lows and a new default screen. Tested on real hardware only on Windows 98 SE with a Voodoo2 SLI pair and `glide2x.dll`; `glide3x.dll`, the other cards, 32 bpp and FSAA only against a fake Glide or not at all.
+
 ### Fixed
 
 - Voodoo2 boards were named `VOODOO` under Glide 2.x: their driver reports itself as a first generation Voodoo, so the model is now checked on the PCI bus.
@@ -61,6 +65,7 @@ First release: a Glide 2.x proxy with an on-screen overlay for Voodoo / Voodoo2 
 - Host-side unit tests of the overlay logic (`make test`).
 - Repository scaffolding: community files, CI, CodeQL, OpenSSF Scorecard, workflow linting and a verifiable release workflow.
 
-[Unreleased]: https://github.com/j0rd4nc0d3s/voodoo-osd/compare/v0.2.0...HEAD
+[Unreleased]: https://github.com/j0rd4nc0d3s/voodoo-osd/compare/v0.3.0...HEAD
+[0.3.0]: https://github.com/j0rd4nc0d3s/voodoo-osd/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/j0rd4nc0d3s/voodoo-osd/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/j0rd4nc0d3s/voodoo-osd/releases/tag/v0.1.0
