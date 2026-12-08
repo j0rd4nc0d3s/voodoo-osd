@@ -64,3 +64,7 @@ Use the **Game compatibility** issue form. Please include the game and version, 
 ## Export lists
 
 `exports/*.lst` come from the official drivers, which are **never** committed. To regenerate them, put the DLLs in `ref/<family>/` (`glide2x.dll`, `glide3x.dll`, or `glide2x_<variant>.dll`) and run `tools/extract-exports.sh`; `--check` only compares. `tools/check-lists.sh` (run in CI) verifies that `src/exports.lst` and `src/exports3.lst` are their union.
+
+## Pull request titles
+
+PRs are squash-merged and the title becomes the commit on `main`, so it must be a [Conventional Commit](https://www.conventionalcommits.org/) (`feat: …`, `fix: …`, `docs: …`). The `PR title` workflow checks it.

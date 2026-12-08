@@ -46,7 +46,7 @@ Not supported: no reference driver was available to take the export list from. T
 | Voodoo Rush, Glide 2 | yes | no |
 | Voodoo Rush in a window | no | no |
 | Voodoo2 single, Glide 2 and 3 | yes | no |
-| Voodoo2 SLI, Glide 2 | yes | v0.1.0 only |
+| Voodoo2 SLI, Glide 2 | yes | yes |
 | Voodoo2 SLI, Glide 3 | yes | no |
 | Two Voodoo2 without SLI | yes | no |
 | Banshee, Glide 2 and 3 | yes | no |
@@ -61,7 +61,7 @@ Not supported: no reference driver was available to take the export list from. T
 
 ## Checklist for a Voodoo2 SLI pair
 
-Keep `glideovl.log` from every run.
+Keep `glideovl.log` from every run, and copy it before starting the game again if something goes wrong.
 
 Glide 2 (for example Unreal Gold, Quake II):
 
@@ -77,7 +77,7 @@ Glide 2 (for example Unreal Gold, Quake II):
 Glide 3 (a game that uses `glide3x.dll`, for example Unreal Tournament with an up to date Glide renderer):
 
 - [ ] Copy `glide3x.dll` and `glideovl.ini`; the game starts.
-- [ ] Log: `api: glide3x`, the `glide3:` lines (hardware `Voodoo2`, frame buffer chips 2, 2 TMUs).
+- [ ] Log: `api: glide3x`, `exports forwarded: 125`, `exports missing: 2`, the `glide3:` lines (hardware `Voodoo2`, frame buffer chips 2, 2 TMUs).
 - [ ] Overlay says `2X VOODOO2 12MB SLI`.
 - [ ] No corrupted geometry, textures or colors with the overlay on, compared with it hidden.
 - [ ] Resolution change, Alt+Tab, quit.

@@ -59,13 +59,19 @@ How it works:
 | Voodoo Graphics | yes | yes | fake Glide only |
 | Voodoo Rush | yes | no driver DLL to check against | fake Glide only |
 | Voodoo2, single | yes | yes | fake Glide only |
-| Voodoo2, SLI | yes | yes | **real hardware** (Glide 2.x, v0.1.0); Glide 3.x fake only |
+| Voodoo2, SLI | yes | yes | **real hardware** with `glide2x.dll`; `glide3x.dll` fake Glide only |
 | Two Voodoo2 without SLI | yes | yes | fake Glide only |
 | Banshee | yes | yes | fake Glide only |
 | Voodoo3 | yes | yes | fake Glide only |
 | Voodoo4 / Voodoo5 | yes | yes | fake Glide only |
 
 Glide 1.x (`glide.dll`) is not supported. Details, special cases (32 bpp, FSAA, OpenGL games, Windows 2000/XP) and the test matrix are in [docs/HARDWARE.md](docs/HARDWARE.md).
+
+### Limitations
+
+- **32 bpp (Voodoo4/5):** `renderer=lfb` draws nothing; it only writes 16 bpp RGB565. Use the default renderer.
+- **FSAA (Voodoo4/5):** `renderer=lfb` is turned off when `FX_GLIDE_AA_SAMPLE` is above 1. FSAA enabled only from the driver's control panel is **not detected**: do not use `lfb` with it.
+- **Banshee and later with Glide 2.x:** no memory size or chip count is shown (the driver does not report real ones).
 
 ## Requirements
 
@@ -210,10 +216,11 @@ A proxy DLL that is loaded by a game and forwards calls to another DLL is, by de
 
 | Game | Card(s) | Windows | Works? | Notes |
 |------|---------|---------|--------|-------|
-| Unreal Gold (Glide renderer) | 2× Voodoo2 12 MB, SLI | Windows 98 | ✅ Works | Tested at 800×600 and 1024×768, 75 Hz |
-| Quake II (Glide renderer) | 2× Voodoo2 12 MB, SLI | Windows 98 | ✅ Works | Tested at 800×600 and 1024×768, 75 Hz |
-| Need for Speed III: Hot Pursuit | 2× Voodoo2 12 MB, SLI | Windows 98 | ✅ Works | Tested at 800×600 and 1024×768, 60 Hz |
 | Driver | 2× Voodoo2 12 MB, SLI | Windows 98 | ✅ Works | Tested at 800×600 and 1024×768, 75 Hz |
+| Need for Speed II SE | 2× Voodoo2 12 MB, SLI | Windows 98 | ✅ Works | Tested at 640×480, 60 Hz |
+| Need for Speed III: Hot Pursuit | 2× Voodoo2 12 MB, SLI | Windows 98 | ✅ Works | Tested at 800×600 and 1024×768, 60 Hz |
+| Quake II (Glide renderer) | 2× Voodoo2 12 MB, SLI | Windows 98 | ✅ Works | Tested at 800×600 and 1024×768, 75 Hz |
+| Unreal Gold (Glide renderer) | 2× Voodoo2 12 MB, SLI | Windows 98 | ✅ Works | Tested at 800×600 and 1024×768, 75 Hz |
 
 Report results with the *Game compatibility* issue form.
 
