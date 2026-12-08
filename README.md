@@ -105,7 +105,7 @@ Delete `glide2x.dll`, `glide3x.dll`, `glideovl.ini`, `glideovl.log` and the `voo
 
 When the overlay is hidden it draws nothing at all.
 
-What each line means:
+What each line means (only the first three are on by default; see [Performance impact](#performance-impact) before adding more):
 
 ```
 FPS 60.0                    frames per second, updated every half second
@@ -152,7 +152,7 @@ A "missing" export is one that your card's driver does not have and another fami
 
 *Time inside the proxy* is the frame time minus CPU time and swap wait. Part of it may be time the card would have made the game wait anyway, which is why the effect on the frame time is smaller.
 
-**The default configuration shows 8 lines** (all but the statistics one), so expect a cost close to the last row. For the lightest overlay set `info=0`, `resolution=0`, `memory=0` and `ram=0`; to measure a game without any drawing cost, hide the overlay with **Alt + R** (recording and statistics keep working, and only the `REC` indicator is drawn while recording).
+**By default only the 3 lines of the middle row are shown.** The rest (`info`, `resolution`, `memory`, `ram`, `[stats] show`) is off: turning it on costs more, up to the last row. To measure a game without any drawing cost, hide the overlay with **Alt + R** (recording and statistics keep working, and only the `REC` indicator is drawn while recording).
 
 Test system (one machine, one game: take the figures as a guide, not a guarantee):
 
@@ -257,7 +257,8 @@ All keys are optional. The file is read once, when the game starts.
 | `[overlay] hotkey_key` | `R` | A letter, a digit, `F1`…`F12`, or `none` to disable the hotkey |
 | `[overlay] hotkey_alt` | `1` | `1` = either Alt key, `2` = left Alt only (Windows 9x may not tell them apart), `0` = the key alone |
 | `[overlay] ab_key` · `ab_shift` · `ab_alt` | `1` · `1` · `0` | A/B mode hotkey: key (as `hotkey_key`), require Shift, require Alt (as `hotkey_alt`). The game receives the keys too |
-| `[overlay] fps` · `frametime` · `info` · `resolution` · `memory` · `ram` | `1` | Show or hide each group of lines |
+| `[overlay] fps` · `frametime` | `1` | FPS; frame times and CPU/wait |
+| `[overlay] info` · `resolution` · `memory` · `ram` | `0` | Extra lines; each one [costs drawing time](#performance-impact) |
 
 ### Output folders
 
@@ -327,5 +328,5 @@ The DLL lives inside the process of a game, so it is written defensively (bounde
 - **Uso:** **Alt + R** muestra u oculta el overlay y **Shift + 1** compara con y sin dibujarlo (el coste queda en `glideovl.log`). Todo se configura en `glideovl.ini` (qué líneas, tamaño, esquina, color y fondo del texto, el método de dibujado, la tecla, o `enabled=0` para desactivarlo).
 - **Carpetas de salida:** `[output] benchmarks_dir` y `screenshots_dir` (por defecto, dentro de `voodoo-osd\` junto a la DLL). Rutas completas en un disco local; si no son válidas se usan las de por defecto y `glideovl.log` dice por qué.
 - **Desinstalación:** borra esos ficheros (y `glideovl.log` y la carpeta `voodoo-osd`) de la carpeta del juego.
-- **Rendimiento:** dibujar el overlay tiene un coste que crece con el texto. En el [equipo de prueba](#performance-impact) (Voodoo2 SLI, Unreal Gold a 1024x768): unos 0,3 ms por frame (2 %) con 3 líneas y unos 1,4 ms (10 %) con 9. La configuración por defecto muestra 8. Para que cueste poco, pon `info=0`, `resolution=0`, `memory=0` y `ram=0`, u ocúltalo con **Alt + R**.
+- **Rendimiento:** dibujar el overlay tiene un coste que crece con el texto. En el [equipo de prueba](#performance-impact) (Voodoo2 SLI, Unreal Gold a 1024x768): unos 0,3 ms por frame (2 %) con 3 líneas y unos 1,4 ms (10 %) con 9. Por defecto solo se muestran 3 (FPS, tiempo de frame y CPU/espera); activar `info`, `resolution`, `memory`, `ram` o las estadísticas cuesta más. Para no pagar nada, ocúltalo con **Alt + R**.
 - **Verificación:** `sha256sum -c SHA256SUMS` y `gh attestation verify <zip> --repo j0rd4nc0d3s/voodoo-osd`. Descarga solo desde la página de Releases: una DLL proxy puede dar falsos positivos en el antivirus, y la verificación es la forma de comprobar que el fichero es el legítimo.
