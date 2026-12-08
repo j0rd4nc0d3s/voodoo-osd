@@ -23,8 +23,8 @@ static struct {
     SYSTEMTIME when;
     vo_bench_info info;
     vo_stats stats;
-    vo_total time, cpu, wait;
-    unsigned long splits, pauses;
+    vo_total time;
+    unsigned long pauses;
     int full;
     const char *notice;
     DWORD notice_at;
@@ -204,11 +204,6 @@ static void write_summary(void)
         put_num("FPS worst second: ", s->low_sec10, 1);
     }
     put_num("Worst frame ms: ", s->worst_us / 100UL, 1);
-    if (b.splits != 0) {
-        put_num("CPU ms average: ", (vo_muldiv(b.cpu.ms, 1000UL, b.splits) + 5UL) / 10UL, 2);
-        put_num("Swap wait ms average: ",
-                (vo_muldiv(b.wait.ms, 1000UL, b.splits) + 5UL) / 10UL, 2);
-    }
     if (b.pauses != 0)
         put_num("Pauses of 1 s or more, left out of the figures above: ", b.pauses, 0);
     if (b.full)
@@ -284,11 +279,9 @@ static void begin(DWORD now)
 {
     b.state = RECORDING;
     b.since = now;
-    b.n = b.splits = b.pauses = 0;
+    b.n = b.pauses = 0;
     b.full = 0;
     b.time.ms = b.time.us = 0;
-    b.cpu.ms = b.cpu.us = 0;
-    b.wait.ms = b.wait.us = 0;
     vo_stats_reset(&b.stats);
     GetLocalTime(&b.when);
 }
@@ -313,15 +306,6 @@ int vo_bench_frame(DWORD now, unsigned long us)
         return 0;
     b.full = 1;
     return vo_bench_stop(now);
-}
-
-void vo_bench_split(unsigned long cpu_us, unsigned long wait_us)
-{
-    if (b.state != RECORDING || cpu_us >= VO_PAUSE_US || wait_us >= VO_PAUSE_US)
-        return;
-    b.splits++;
-    vo_total_add(&b.cpu, cpu_us);
-    vo_total_add(&b.wait, wait_us);
 }
 
 int vo_bench_status(DWORD now, char *text, unsigned size)

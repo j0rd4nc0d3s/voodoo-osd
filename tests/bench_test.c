@@ -118,7 +118,6 @@ int main(void)
     frames(1, 16700);
     frames(1, 1000005);                         /* a pause stays in the CSV */
     frames(1, 7);
-    vo_bench_split(6000, 4000);
     CHECK(nfiles == 0);                         /* nothing on disk while recording */
     CHECK(vo_bench_key(now, &info) == 1);
     CHECK(nfiles == 2 && !strcmp(file[0].name, "_frametimes.csv") &&
@@ -139,8 +138,6 @@ int main(void)
     CHECK(strstr(p, "OS: Windows 4.10.2222\r\n"));
     CHECK(strstr(p, "Duration (s): 1.033\r\n"));
     CHECK(strstr(p, "Frames: 4\r\n"));
-    CHECK(strstr(p, "CPU ms average: 6.00\r\n"));
-    CHECK(strstr(p, "Swap wait ms average: 4.00\r\n"));
     CHECK(strstr(p, "Pauses of 1 s or more, left out of the figures above: 1\r\n"));
     CHECK(!strcmp(status(), "BENCH SAVED"));
     now += 4000;

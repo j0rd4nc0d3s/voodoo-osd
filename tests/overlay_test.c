@@ -361,8 +361,7 @@ static void test_renderers(void)
     int i, l;
     /* the longest lines the overlay can really build */
     static const char *const worst[] = {
-        "FPS 9999.9", "FRAME 9999.9 MAX 9999.9 MS", "CPU 9999.9 WAIT 9999.9 MS",
-        "AVG 9999.9 1% 9999.9 0.1% 9999.9",
+        "FPS 9999.9", "FRAME 9999.9 MAX 9999.9 MS", "AVG 9999.9 1% 9999.9 0.1% 9999.9",
         "GLIDE 8888.8888.8888.888",
         "2X VOODOO RUSH 88MB SLI OFF", "1600X1200 120HZ", "TEX 88.8/88MB FB 88.8/88MB",
         "RAM 8888/8888MB" };
@@ -394,7 +393,7 @@ static void test_renderers(void)
     memset(full, 0, sizeof full);
     for (i = 0; i < (int)(sizeof worst / sizeof worst[0]); i++)
         strncpy(full[i], worst[i], LINE_CHARS - 1);
-    vo_scene_build(&sc, full, 9, &plain, 640, 480);
+    vo_scene_build(&sc, full, 8, &plain, 640, 480);
     CHECK(sc.n > 100 && sc.n < VO_MAX_RECTS);
     for (i = 0; i < MAX_LINES; i++)         /* an impossible screen full of '#' */
         memset(full[i], '#', LINE_CHARS - 1);
@@ -426,11 +425,11 @@ static void test_boards(void)
     ((fn_dlmip)hook("_grTexDownloadMipMap@16"))(0, 0, 0, &ti);
     CHECK(g.win[1].tex_top[0] == 0x100000UL && g.win[0].tex_top[0] == 0);
     run_frames(60, 10);
-    CHECK(strcmp(g.win[1].line[4], "VOODOO2 2MB SLI OFF BOARD 2/2") == 0);
+    CHECK(strcmp(g.win[1].line[3], "VOODOO2 2MB SLI OFF BOARD 2/2") == 0);
     CHECK(g.win[0].nlines == 0);
     ((fn_select)hook("_grSstSelect@4"))(0);
     run_frames(60, 10);
-    CHECK(strcmp(g.win[0].line[4], "VOODOO2 4MB SLI OFF BOARD 1/2") == 0);
+    CHECK(strcmp(g.win[0].line[3], "VOODOO2 4MB SLI OFF BOARD 1/2") == 0);
     ((fn_select)hook("_grSstSelect@4"))(99);        /* out of range: board 0 */
     CHECK(g.slot == 0);
 
@@ -458,8 +457,8 @@ static void test_clock(void)
     CHECK(vo_clock_init());
 }
 
-/* 6 ms of game, then 4 ms waiting inside the swap. */
-static void test_cpu_wait(void)
+/* A slow swap is part of the frame; without the counter, milliseconds. */
+static void test_timing(void)
 {
     restart("lfb", NULL, NULL);
     swap_cost_ms = 4;
@@ -467,13 +466,10 @@ static void test_cpu_wait(void)
     run_frames(200, 6);
     CHECK(strcmp(g.win[0].line[0], "FPS 100.0") == 0);
     CHECK(strcmp(g.win[0].line[1], "FRAME 10.0 MAX 10.0 MS") == 0);
-    CHECK(strcmp(g.win[0].line[2], "CPU 6.0 WAIT 4.0 MS") == 0);
     run_frames(1, 5000);                      /* a level load is left out of the session */
     ((fn_void)hook("_grSstWinClose@0"))();
-    CHECK(count("session cpu ms average: 6.00") == 1);
-    CHECK(count("session swap wait ms average: 4.00") == 1);
 
-    qpc_freq = 0;                             /* without the counter: no split */
+    qpc_freq = 0;                             /* without the counter: no worst frame */
     restart("lfb", NULL, NULL);
     CHECK(((fn_winopen)hook("_grSstWinOpen@28"))(0, 0, 0, 0, 0, 2, 1) == 1);
     run_frames(200, 6);
@@ -481,7 +477,6 @@ static void test_cpu_wait(void)
     CHECK(strcmp(g.win[0].line[1], "FRAME 10.0 MS") == 0);
     CHECK(strncmp(g.win[0].line[2], "GLIDE", 5) == 0);
     ((fn_void)hook("_grSstWinClose@0"))();
-    CHECK(count("session cpu ms") == 0);
     qpc_freq = 1000000;
     swap_cost_ms = 0;
 }
@@ -499,7 +494,7 @@ static void test_session(void)
     run_frames(4, 50);
     run_frames(60, 10);
     build_lines(&g.win[0]);
-    CHECK(strcmp(g.win[0].line[3], "AVG 95.6 1% 19.9 0.1% 19.9") == 0);
+    CHECK(strcmp(g.win[0].line[2], "AVG 95.6 1% 19.9 0.1% 19.9") == 0);
     ((fn_void)hook("_grSstWinClose@0"))();
     CHECK(count("session skipped seconds: 2") == 1);
     CHECK(count("session frames: 354") == 1);
@@ -580,15 +575,15 @@ static void test_benchmark(void)
     CHECK(out_files == 6);
 }
 
-/* Out of the box: only FPS, frame time and CPU/wait, the cheap overlay. */
+/* Out of the box: only FPS and frame time, the cheap overlay. */
 static void test_default_lines(void)
 {
     ini_all_lines = 0;
     restart("lfb", NULL, NULL);
     CHECK(((fn_winopen)hook("_grSstWinOpen@28"))(0, 0, 0, 0, 0, 2, 1) == 1);
     run_frames(120, 10);
-    CHECK(g.win[0].nlines == 3);
-    CHECK(strncmp(g.win[0].line[2], "CPU ", 4) == 0);
+    CHECK(g.win[0].nlines == 2);
+    CHECK(strncmp(g.win[0].line[1], "FRAME ", 6) == 0);
     ini_all_lines = 1;
 }
 
@@ -625,15 +620,14 @@ int main(void)
 
     memset(fb, 0, sizeof fb);
     run_frames(60, 10);   /* 600 ms at 10 ms/frame = 100 FPS */
-    CHECK(g.win[0].nlines == 8);
+    CHECK(g.win[0].nlines == 7);
     CHECK(strcmp(g.win[0].line[0], "FPS 100.0") == 0);
     CHECK(strcmp(g.win[0].line[1], "FRAME 10.0 MAX 10.0 MS") == 0);
-    CHECK(strcmp(g.win[0].line[2], "CPU 10.0 WAIT 0.0 MS") == 0);
-    CHECK(strcmp(g.win[0].line[3], "GLIDE 2.56.0.459") == 0);
-    CHECK(strcmp(g.win[0].line[4], "2X VOODOO2 12MB SLI") == 0);
-    CHECK(strcmp(g.win[0].line[5], "320X200 60HZ") == 0);
-    CHECK(strcmp(g.win[0].line[6], "TEX 3.0/8MB FB 0.2/4MB") == 0);
-    CHECK(strcmp(g.win[0].line[7], "RAM 45/128MB") == 0);
+    CHECK(strcmp(g.win[0].line[2], "GLIDE 2.56.0.459") == 0);
+    CHECK(strcmp(g.win[0].line[3], "2X VOODOO2 12MB SLI") == 0);
+    CHECK(strcmp(g.win[0].line[4], "320X200 60HZ") == 0);
+    CHECK(strcmp(g.win[0].line[5], "TEX 3.0/8MB FB 0.2/4MB") == 0);
+    CHECK(strcmp(g.win[0].line[6], "RAM 45/128MB") == 0);
     CHECK(locks == unlocks && locks == 11);   /* text appears after the first 500 ms */
     CHECK(real_swaps == 63);
     CHECK(lit(0, 0, 200, 70) > 100);          /* text is in the top-left corner */
@@ -660,8 +654,8 @@ int main(void)
     /* without SLI the single board holds all the buffers */
     g.win[0].card.sli = 0;
     build_lines(&g.win[0]);
-    CHECK(strcmp(g.win[0].line[4], "VOODOO2 12MB SLI OFF") == 0);
-    CHECK(strcmp(g.win[0].line[6], "TEX 3.0/8MB FB 0.4/4MB") == 0);
+    CHECK(strcmp(g.win[0].line[3], "VOODOO2 12MB SLI OFF") == 0);
+    CHECK(strcmp(g.win[0].line[5], "TEX 3.0/8MB FB 0.4/4MB") == 0);
     g.win[0].card.sli = 1;
     build_lines(&g.win[0]);
 
@@ -726,7 +720,7 @@ int main(void)
     test_renderers();
     test_boards();
     test_clock();
-    test_cpu_wait();
+    test_timing();
     test_session();
     test_voodoo2_name();
     test_benchmark();

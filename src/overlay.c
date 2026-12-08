@@ -37,14 +37,7 @@ typedef struct {
     unsigned long fps10;
     unsigned long prev;        /* clock at the last swap call */
     int prev_ok;
-    unsigned long before;      /* clock just before the real swap */
-    unsigned long back;        /* clock when it returned */
-    int in_swap, back_ok, cpu_ok;
-    unsigned long cpu_us;      /* of the frame being swapped */
     unsigned long win_n, win_us;              /* frame times of this window */
-    unsigned long win_pairs, win_cpu, win_wait;
-    unsigned long cpu10, wait10;
-    int split_ok;              /* cpu10 and wait10 hold a value */
     unsigned long win_worst10; /* worst frame in the current window, 0.1 ms */
     unsigned long show_worst10;
     unsigned long frame10;     /* average frame time, 0.1 ms */
@@ -87,8 +80,6 @@ static struct {
     DWORD first_tick;
     int started, counting;
     vo_stats session;
-    unsigned long split_frames;
-    vo_total cpu_total, wait_total;
     unsigned long logged_frames;   /* in the last summary written */
 
     /* benchmark recording */
@@ -148,14 +139,6 @@ static void build_lines(win_t *v)
             vo_strlcat(t, sizeof t, " MAX ");
             cat_fixed1(t, sizeof t, v->show_worst10 > 99999UL ? 99999UL : v->show_worst10);
         }
-        vo_strlcat(t, sizeof t, " MS");
-        add_line(v, t);
-    }
-    if (g.show_frame && v->split_ok) {
-        vo_strlcpy(t, sizeof t, "CPU ");
-        cat_fixed1(t, sizeof t, v->cpu10 > 99999UL ? 99999UL : v->cpu10);
-        vo_strlcat(t, sizeof t, " WAIT ");
-        cat_fixed1(t, sizeof t, v->wait10 > 99999UL ? 99999UL : v->wait10);
         vo_strlcat(t, sizeof t, " MS");
         add_line(v, t);
     }
@@ -445,7 +428,7 @@ static void poll_bench(win_t *v, DWORD now)
 
 /* ---- frames ---- */
 
-/* Records the frame that just ended and the CPU part of it. */
+/* Records the frame that just ended. */
 static void note_frame_time(win_t *v)
 {
     unsigned long now = vo_clock_now();
@@ -467,38 +450,10 @@ static void note_frame_time(win_t *v)
             ab_add(&g.ab_tot[g.ab_last], us);
         }
     }
-    v->cpu_ok = v->back_ok;
-    if (v->back_ok)
-        v->cpu_us = vo_clock_us(now - v->back);
     v->prev = now;
     v->prev_ok = 1;
     if (full)
         bench_wrote(v);
-}
-
-void vo_core_swapped(void)
-{
-    win_t *v = &g.win[g.slot];
-    unsigned long now, wait;
-
-    if (!v->open || !v->in_swap)
-        return;
-    v->in_swap = 0;
-    now = vo_clock_now();
-    wait = vo_clock_us(now - v->before);
-    v->back = now;
-    v->back_ok = 1;
-    if (!v->cpu_ok)
-        return;
-    vo_bench_split(v->cpu_us, wait);
-    v->win_pairs++;
-    v->win_cpu += v->cpu_us;
-    v->win_wait += wait;
-    if (g.counting && v->cpu_us < VO_PAUSE_US && wait < VO_PAUSE_US) {
-        g.split_frames++;
-        vo_total_add(&g.cpu_total, v->cpu_us);
-        vo_total_add(&g.wait_total, wait);
-    }
 }
 
 static void update_window(win_t *v, DWORD now, DWORD el)
@@ -513,13 +468,7 @@ static void update_window(win_t *v, DWORD now, DWORD el)
         v->fps10 = v->frames * 10000UL / el;
         v->frame10 = el * 10UL / v->frames;
     }
-    v->split_ok = g.hires && v->win_pairs != 0;
-    if (v->split_ok) {
-        v->cpu10 = v->win_cpu / v->win_pairs / 100UL;
-        v->wait10 = v->win_wait / v->win_pairs / 100UL;
-    }
     v->win_n = v->win_us = 0;
-    v->win_pairs = v->win_cpu = v->win_wait = 0;
     v->show_worst10 = v->win_worst10;
     v->frames = 0;
     v->win_worst10 = 0;
@@ -588,10 +537,6 @@ void vo_core_swap(int interval)
     }
     if (draw)
         draw_overlay(v);
-    if (g.hires) {
-        v->before = vo_clock_now();
-        v->in_swap = 1;
-    }
 }
 
 /* ---- windows and boards ---- */
@@ -636,9 +581,7 @@ void vo_core_open(FxU32 w, FxU32 h, int buffers, int bytes_per_pixel,
                  (unsigned long)(buffers > 0 && buffers <= 8 ? buffers : 0);
     v->refresh_hz = refresh >= 0 && refresh < 9 ? hz[refresh] : 0;
     v->prev_ok = 0;
-    v->back_ok = v->in_swap = v->split_ok = 0;
     v->win_n = v->win_us = 0;
-    v->win_pairs = v->win_cpu = v->win_wait = 0;
     v->win_worst10 = 0;
     v->nlines = 0;
     v->lock_failures = 0;
@@ -663,7 +606,7 @@ static void log_fixed(const char *msg, unsigned long v10)
     vo_log_s(msg, t);
 }
 
-/* Average of a total over the split frames, in ms with two decimals. */
+/* Microseconds as ms with two decimals. */
 static void log_ms2(const char *msg, unsigned long us)
 {
     char t[LINE_CHARS];
@@ -695,12 +638,6 @@ static void log_summary(void)
     if (s->seconds) {
         log_fixed("session fps best second: ", s->best10);
         log_fixed("session fps worst second: ", s->low_sec10);
-    }
-    if (g.split_frames != 0) {
-        log_ms2("session cpu ms average: ",
-                vo_muldiv(g.cpu_total.ms, 1000UL, g.split_frames));
-        log_ms2("session swap wait ms average: ",
-                vo_muldiv(g.wait_total.ms, 1000UL, g.split_frames));
     }
 }
 
@@ -910,7 +847,7 @@ int vo_core_config(const char *ini)
     }
     g.hires = vo_clock_init();
     if (!g.hires) {
-        vo_log("overlay: no high-resolution timer; worst frame, CPU/wait and A/B disabled");
+        vo_log("overlay: no high-resolution timer; worst frame and A/B disabled");
         g.ab_vk = 0;
         g.bench_vk = 0;
     }
