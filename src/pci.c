@@ -1,5 +1,5 @@
 /* voodoo-osd - which 3dfx PCI devices (vendor 121Ah) the system has, read from
- * the registry (read only). Used when Glide does not say which card it is. */
+ * the registry (read only). Used when Glide does not say which card it is, or says it wrong. */
 #include "vo_core.h"
 
 #define MAX_KEYS 512
@@ -29,6 +29,10 @@ static unsigned device_bit(const char *id)
         d = (unsigned)(c - 'a' + 10);
     else
         return 0;
+    if (d == 1)
+        return VO_PCI_VOODOO;
+    if (d == 2)
+        return VO_PCI_VOODOO2;
     if (d == 3)
         return VO_PCI_BANSHEE;
     if (d == 4 || d == 5)

@@ -70,6 +70,17 @@ int main(void)
     CHECK(vo_card_kind_from_pci(0) == VO_CARD_UMA);
     CHECK(vo_card_kind_from_pci(VO_PCI_BANSHEE | VO_PCI_VSA100) == VO_CARD_UMA);
 
+    /* the other PCI bits do not change the unified memory model */
+    CHECK(vo_card_kind_from_pci(VO_PCI_VOODOO3 | VO_PCI_VOODOO2) == VO_CARD_VOODOO3);
+    /* a Voodoo2 that Glide 2 calls a Voodoo */
+    CHECK(vo_card_is_voodoo2(VO_PCI_VOODOO2, 56));
+    CHECK(vo_card_is_voodoo2(VO_PCI_VOODOO2, 0));       /* version unknown */
+    CHECK(!vo_card_is_voodoo2(VO_PCI_VOODOO, 48));
+    CHECK(!vo_card_is_voodoo2(0, 56));
+    /* both cards installed: the driver in use decides */
+    CHECK(vo_card_is_voodoo2(VO_PCI_VOODOO | VO_PCI_VOODOO2, 56));
+    CHECK(!vo_card_is_voodoo2(VO_PCI_VOODOO | VO_PCI_VOODOO2, 48));
+
     if (failed == 0)
         printf("all card tests passed\n");
     return failed != 0;

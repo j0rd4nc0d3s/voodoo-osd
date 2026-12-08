@@ -7,12 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- Voodoo2 boards were named `VOODOO` under Glide 2.x: their driver reports itself as a first generation Voodoo, so the model is now checked on the PCI bus.
+
 ### Added
 
 - Benchmark recording (Alt+F11, `[benchmark]` in `glideovl.ini`): a Fraps style frame time CSV and a text summary, with an on-screen countdown and `REC` indicator.
 - Session statistics in `glideovl.log`: average FPS and frame time, 1% and 0.1% lows, best and worst second. `[stats] skip_seconds` leaves out intros and `show=1` puts a summary line on screen.
 - CPU time and swap wait: an overlay line (with `frametime=1`) and their session averages in `glideovl.log`. Frame times and FPS now come from `QueryPerformanceCounter` in microseconds.
-- `[output] benchmarks_dir` and `screenshots_dir` in `glideovl.ini`: where the upcoming benchmark and screenshot features will save their files (default: `voodoo-osd\Benchmarks` and `voodoo-osd\Screenshots` next to the DLL). The folders are validated and created when the game starts.
+- `[output] benchmarks_dir` and `screenshots_dir` in `glideovl.ini`: where benchmarks and the upcoming screenshots are saved (default: `voodoo-osd\Benchmarks` and `voodoo-osd\Screenshots` next to the DLL). The folders are validated and created when the game starts.
 
 ### Changed
 
