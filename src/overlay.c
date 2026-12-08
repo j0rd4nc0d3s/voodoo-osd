@@ -27,7 +27,7 @@ typedef struct {
     int open;
     FxU32 w, h;
     unsigned long fb_used;     /* bytes taken by color + aux buffers */
-    FxU32 tex_top[VO_TMUS];
+    vo_texmem tex[VO_TMUS];
     int refresh_hz;            /* 0 = unknown */
     int lfb_ok;
     vo_card card;
@@ -194,17 +194,29 @@ static void build_lines(win_t *v)
     }
     if (g.show_mem) {
         int fb = c->fb_mb, tex = c->tex_mb, i;
-        unsigned long used = 0, names = name_bits(0, 3);
+        unsigned long names = name_bits(0, 3);
         /* in SLI each board renders alternate scan lines: half of the buffers each */
         unsigned long fb_used = c->sli ? (v->fb_used + 1UL) / 2UL : v->fb_used;
 
-        for (i = 0; i < VO_TMUS; i++)
-            used += v->tex_top[i];
         vo_strlcpy(t, sizeof t, "MEM ");
-        vo_cat_dec(t, sizeof t, bytes_to_tenths_mb(used), 1);
-        if (tex > 0) {
-            vo_strlcat(t, sizeof t, "/");
-            vo_cat_dec(t, sizeof t, (unsigned long)tex, 0);
+        if (tex > 0 && c->tmus > 1 && c->tmus <= VO_TMUS) {   /* used/total of each TMU */
+            for (i = 0; i < c->tmus; i++) {
+                if (i != 0)
+                    vo_strlcat(t, sizeof t, " ");
+                vo_cat_dec(t, sizeof t, bytes_to_tenths_mb(vo_tex_used(&v->tex[i])), 1);
+                vo_strlcat(t, sizeof t, "/");
+                vo_cat_dec(t, sizeof t, (unsigned long)(tex / c->tmus), 0);
+            }
+        } else {
+            unsigned long used = 0;
+
+            for (i = 0; i < VO_TMUS; i++)
+                used += vo_tex_used(&v->tex[i]);
+            vo_cat_dec(t, sizeof t, bytes_to_tenths_mb(used), 1);
+            if (tex > 0) {
+                vo_strlcat(t, sizeof t, "/");
+                vo_cat_dec(t, sizeof t, (unsigned long)tex, 0);
+            }
         }
         vo_strlcat(t, sizeof t, "MB");
         if (v->fb_used > 0 || fb > 0) {
@@ -601,7 +613,7 @@ void vo_core_open(FxU32 w, FxU32 h, int buffers, int bytes_per_pixel,
     v->w = w;
     v->h = h;
     for (i = 0; i < VO_TMUS; i++)
-        v->tex_top[i] = 0;
+        vo_tex_reset(&v->tex[i]);
     v->frames = 0;
     v->fps10 = 0;
     v->frame100 = 0;
@@ -691,10 +703,10 @@ void vo_core_reset(void)
     g.slot = 0;
 }
 
-void vo_core_tex(int tmu, FxU32 end)
+void vo_core_tex(int tmu, FxU32 from, FxU32 to)
 {
-    if (tmu >= 0 && tmu < VO_TMUS && end > g.win[g.slot].tex_top[tmu])
-        g.win[g.slot].tex_top[tmu] = end;
+    if (tmu >= 0 && tmu < VO_TMUS)
+        vo_tex_add(&g.win[g.slot].tex[tmu], from, to);
 }
 
 /* ---- configuration ---- */

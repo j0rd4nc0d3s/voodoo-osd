@@ -21,6 +21,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- Texture memory in use is now measured from the address ranges the game downloads to (including partial downloads), per TMU (`MEM 1.2/4 0.5/4MB`), instead of the highest address written.
 - New default overlay: Glide version, card, `FPS`, `1% LOW`, `0.1%` and texture / frame buffer memory (`MEM`, formerly `TEX`), with the names in orange (`label_color`) and the values in white; the Glide version and card go at the bottom. Frame time is now optional.
 - The session summary now starts after `skip_seconds`, replaces the 500 ms minimum and maximum with the best and worst second, and is rewritten if the game reopens its window.
 

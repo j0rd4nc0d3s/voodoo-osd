@@ -368,7 +368,7 @@ static void test_renderers(void)
     static const char *const worst[] = {
         "FPS    99999.9", "FRAME  99999.99 MS", "1% LOW 99999.9",
         "GLIDE 8888.8888.8888.888",
-        "2X VOODOO RUSH 88MB SLI OFF", "1600X1200 120HZ", "MEM 88.8/88MB FB 88.8/88MB",
+        "2X VOODOO RUSH 88MB SLI OFF", "1600X1200 120HZ", "MEM 88.8/88 88.8/88MB FB 88.8/88MB",
         "RAM 8888/8888MB" };
 
     for (i = 0; i < (int)(sizeof bad / sizeof bad[0]); i++) {
@@ -428,7 +428,7 @@ static void test_boards(void)
         CHECK(((fn_winopen)hook("_grSstWinOpen@28"))(0, 0, 0, 0, 0, 2, 1) == 1);
     }
     ((fn_dlmip)hook("_grTexDownloadMipMap@16"))(0, 0, 0, &ti);
-    CHECK(g.win[1].tex_top[0] == 0x100000UL && g.win[0].tex_top[0] == 0);
+    CHECK(vo_tex_used(&g.win[1].tex[0]) == 0x100000UL && vo_tex_used(&g.win[0].tex[0]) == 0);
     run_frames(60, 10);
     CHECK(strcmp(g.win[1].line[6], "VOODOO2 2MB SLI OFF BOARD 2/2") == 0);
     CHECK(g.win[0].nlines == 0);
@@ -656,9 +656,9 @@ int main(void)
     CHECK(g.win[0].w == W && g.win[0].h == H);
 
     memset(&ti, 0, sizeof ti);
-    ((fn_dlmip)hook("_grTexDownloadMipMap@16"))(0, 0x100000, 0, &ti);          /* top = 2 MB */
-    ((fn_dllevel)hook("_grTexDownloadMipMapLevel@32"))(1, 0x80000, 0, 0, 0, 0, 0, NULL); /* 1 MB */
-    CHECK(g.win[0].tex_top[0] == 0x200000UL && g.win[0].tex_top[1] == 0x100000UL);
+    ((fn_dlmip)hook("_grTexDownloadMipMap@16"))(0, 0x100000, 0, &ti);          /* 1 MB from 1 MB on */
+    ((fn_dllevel)hook("_grTexDownloadMipMapLevel@32"))(1, 0x80000, 0, 0, 0, 0, 3, NULL); /* 512 KB */
+    CHECK(vo_tex_used(&g.win[0].tex[0]) == 0x100000UL && vo_tex_used(&g.win[0].tex[1]) == 0x80000UL);
 
     memset(fb, 0, sizeof fb);
     run_frames(60, 10);   /* 600 ms at 10 ms/frame = 100 FPS */
@@ -668,7 +668,7 @@ int main(void)
     CHECK(strcmp(g.win[0].line[0], "FPS     100.0") == 0);
     CHECK(strcmp(g.win[0].line[1], "FRAME   10.00 MS") == 0);
     CHECK(strcmp(g.win[0].line[2], "320X200 60HZ") == 0);
-    CHECK(strcmp(g.win[0].line[3], "MEM 3.0/8MB FB 0.2/4MB") == 0);
+    CHECK(strcmp(g.win[0].line[3], "MEM 1.0/4 0.5/4MB FB 0.2/4MB") == 0);
     CHECK(strcmp(g.win[0].line[4], "RAM 45/128MB") == 0);
     CHECK(locks == unlocks && locks == 11);   /* text appears after the first 500 ms */
     CHECK(real_swaps == 63);
@@ -697,7 +697,7 @@ int main(void)
     g.win[0].card.sli = 0;
     build_lines(&g.win[0]);
     CHECK(strcmp(g.win[0].line[6], "VOODOO2 12MB SLI OFF") == 0);
-    CHECK(strcmp(g.win[0].line[3], "MEM 3.0/8MB FB 0.4/4MB") == 0);
+    CHECK(strcmp(g.win[0].line[3], "MEM 1.0/4 0.5/4MB FB 0.4/4MB") == 0);
     g.win[0].card.sli = 1;
     build_lines(&g.win[0]);
 
