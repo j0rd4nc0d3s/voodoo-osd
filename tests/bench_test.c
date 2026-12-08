@@ -67,7 +67,8 @@ void vo_log(const char *m) { logline(m, ""); }
 void vo_log_s(const char *m, const char *v) { logline(m, v); }
 void vo_log_n(const char *m, unsigned long v) { char t[24]; snprintf(t, sizeof t, "%lu", v); logline(m, t); }
 
-static const vo_bench_info info = { "2.56.0.459 (glide2x)", "VOODOO2 12MB SLI", "800X600 60HZ" };
+static const vo_bench_info info = { "2.56.0.459 (glide2x)", "VOODOO2 12MB SLI", "800X600 60HZ",
+                                    "Pentium, about 200 MHz" };
 static DWORD now = 10000;
 
 static int frames(int n, unsigned long us)
@@ -138,6 +139,7 @@ int main(void)
     CHECK(strstr(p, "OS: Windows 4.10.2222\r\n"));
     CHECK(strstr(p, "Duration (s): 1.033\r\n"));
     CHECK(strstr(p, "Frames: 4\r\n"));
+    CHECK(strstr(p, "CPU: Pentium, about 200 MHz\r\n"));
     CHECK(strstr(p, "Pauses of 1 s or more, left out of the figures above: 1\r\n"));
     CHECK(!strcmp(status(), "BENCH SAVED"));
     now += 4000;

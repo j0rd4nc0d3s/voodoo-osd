@@ -18,9 +18,9 @@ extern unsigned long vo_muldiv(unsigned long a, unsigned long b, unsigned long c
     "done:"                     \
     parm [eax] [edx] [ecx] value [eax] modify [edx];
 #else
-static inline unsigned long vo_muldiv(unsigned long a, unsigned long b, unsigned long c)
+static inline unsigned long vo_muldiv(unsigned long x, unsigned long y, unsigned long d)
 {
-    unsigned long long r = c != 0 ? (unsigned long long)a * b / c : ~0ULL;
+    unsigned long long r = d != 0 ? (unsigned long long)x * y / d : ~0ULL;
 
     return r > 0xFFFFFFFFULL ? 0xFFFFFFFFUL : (unsigned long)r;
 }

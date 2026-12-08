@@ -12,6 +12,7 @@ typedef struct {
     char glide[40];             /* version and API */
     char card[40];
     char mode[24];              /* resolution and refresh rate */
+    char cpu[80];               /* processor and speed */
 } vo_bench_info;
 
 /* Reads [benchmark] max_frames and max_files and allocates the buffer.

@@ -10,6 +10,10 @@
 static unsigned fake_pci;
 unsigned vo_pci_scan(void) { return fake_pci; }
 void vo_out_init(const char *ini) { (void)ini; }
+void vo_cpu_init(void) {}
+void vo_cpu_sample(void) {}
+const char *vo_cpu_model(void) { return "Intel(R) Pentium(R) 4 CPU 3.00GHz"; }
+unsigned long vo_cpu_mhz(void) { return 3007; }
 static int out_files;               /* benchmark files created */
 const char *vo_out_dir(int kind) { (void)kind; return "C:\\B"; }
 void vo_out_exe(char *o, unsigned n) { snprintf(o, n, "test"); }
