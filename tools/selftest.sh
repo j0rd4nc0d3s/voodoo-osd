@@ -38,6 +38,7 @@ build_fake() {
         echo "    { 0, 0 }"
         echo "};"
     } > "$v/fake_missing.h"
+    # shellcheck disable=SC2086
     wcc386 $cflags -i="$v" -fo="$v/fakeglide.obj" selftest/fakeglide.c
     wasm -zq -fo="$v/fake_stubs.obj" "$v/fake_stubs.asm"
     wrc -q -r -bt=nt -dFK_MINOR="$3" -i="$WATCOM/h" -i="$WATCOM/h/nt" \
@@ -55,6 +56,7 @@ build_fake() {
         echo "name $v/fakeglide.dll"
     } > "$v/fakeglide.lnk"
     wlink @"$v/fakeglide.lnk"
+    # shellcheck disable=SC2086
     wcc386 $cflags -i="$v" -fo="$v/fakegame.obj" selftest/fakegame.c
     wlink system nt option quiet, nodefaultlibs, start="'_start@0'" \
         libpath "$WATCOM/lib386/nt" libpath "$WATCOM/lib386" library kernel32, user32 \
