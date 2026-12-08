@@ -15,6 +15,9 @@ void vo_api_size(FxU32 *w, FxU32 *h);
 /* PCI devices of vendor 121Ah present (src/pci.c): VO_PCI_* bits. */
 unsigned vo_pci_scan(void);
 
+/* 1 = the environment forces multisampling (Voodoo4/5 FSAA). */
+int vo_aa_forced(void);
+
 int vo_core_config(const char *ini);        /* 0 = overlay disabled in the INI */
 int vo_core_renderer(const char *ini);      /* 1 = a renderer is ready */
 /* "a.b.c.d" of the real DLL into the info line; the two numbers are 0 if unknown. */

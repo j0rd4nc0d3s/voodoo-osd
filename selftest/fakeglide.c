@@ -4,7 +4,12 @@
  * state the overlay touches and a small rasterizer for untextured triangles.
  * The buffers are kept as seen on screen (row 0 = top) whatever the origin.
  *
+ * -dFK_GLIDE3 builds the glide3x.dll one (family 4 = Voodoo3, 5 = VSA-100;
+ * 3 = Banshee), writing fake3.txt/fake3.bmp. -dFK_WRAPPER builds a glide2x.dll
+ * that also drives the glide3x.dll next to the program, like a V4/V5 wrapper.
+ *
  * Environment:
+ *   FAKEGLIDE_CHIPS    VSA-100 chips: 1, 2 or 4 (default 1)
  *   FAKEGLIDE_FAMILY   0 Voodoo2 (default), 1 Voodoo Graphics, 2 Voodoo Rush,
  *                      3 Banshee or later (poses as an SST-1, like the real one)
  *   FAKEGLIDE_BOARDS   1 or 2 boards (default 1)
@@ -19,6 +24,15 @@
 #include "fakeutil.h"
 #include <glide.h>
 #include "fake_table.h"
+
+#ifdef FK_GLIDE3
+#include <g3ext.h>
+#define OUT_BMP "fake3.bmp"
+#define OUT_TXT "fake3.txt"
+#else
+#define OUT_BMP "fake.bmp"
+#define OUT_TXT "fake.txt"
+#endif
 
 #define MAX_W 1024
 #define MAX_H 768
@@ -39,9 +53,21 @@ typedef struct {
     FxU32 cc[5], ac[5], blend[4], mask_rgb, mask_a;
     FxU32 depth_mode, depth_mask, alpha_test, fog, chroma, render_buffer, cull, it_light;
     FxU32 clip[4];
+    FxU32 coords, stencil;
 } fk_state_t;
 
+#ifdef FK_GLIDE3
+#define STATE_BYTES sizeof(fk_state_t)
+#define N_PARAMS 0x60
+typedef struct {
+    FxU32 mode[N_PARAMS];
+    FxI32 offset[N_PARAMS];
+} fk_layout_t;
+static fk_layout_t layout;
+#else
 typedef char fk_state_fits[sizeof(fk_state_t) <= sizeof(GrState) ? 1 : -1];
+#define STATE_BYTES sizeof(GrState)
+#endif
 
 static fk_state_t st;
 static unsigned short lfb_flip[MAX_W * MAX_H];  /* LFB view for a lower left origin */
@@ -92,7 +118,7 @@ static void dump_bmp(void)
     HANDLE h;
     int x0, y0, i;
 
-    h = CreateFileA("fake.bmp", GENERIC_WRITE, 0, NULL, CREATE_ALWAYS,
+    h = CreateFileA(OUT_BMP, GENERIC_WRITE, 0, NULL, CREATE_ALWAYS,
                     FILE_ATTRIBUTE_NORMAL, NULL);
     if (h == INVALID_HANDLE_VALUE)
         return;
@@ -181,7 +207,7 @@ static void dump_stats(void)
     for (i = 0; i < FK_STUBS; i++)
         stubs += fk_stub_calls[i];
 
-    h = CreateFileA("fake.txt", GENERIC_WRITE, 0, NULL, CREATE_ALWAYS,
+    h = CreateFileA(OUT_TXT, GENERIC_WRITE, 0, NULL, CREATE_ALWAYS,
                     FILE_ATTRIBUTE_NORMAL, NULL);
     if (h == INVALID_HANDLE_VALUE)
         return;
@@ -207,11 +233,65 @@ static void dump_stats(void)
     CloseHandle(h);
 }
 
+/* ---- wrapper: what a glide2x.dll built on glide3x.dll does ---- */
+
+#ifdef FK_WRAPPER
+static HMODULE w_dll;
+static FxU32 w_ctx;
+
+static void *w_proc(const char *name)
+{
+    if (w_dll == NULL) {
+        char path[MAX_PATH];
+        DWORD n = GetModuleFileNameA(NULL, path, sizeof path);
+
+        if (n == 0 || n >= sizeof path)
+            return NULL;
+        while (n > 0 && path[n - 1] != '\\')
+            n--;
+        if (n == 0 || n + sizeof "glide3x.dll" > sizeof path)
+            return NULL;
+        lstrcpynA(path + n, "glide3x.dll", (int)(sizeof path - n));
+        w_dll = LoadLibraryA(path);
+    }
+    return w_dll != NULL ? (void *)GetProcAddress(w_dll, name) : NULL;
+}
+
+static void w_call0(const char *name)
+{
+    void (__stdcall *f)(void) = (void (__stdcall *)(void))w_proc(name);
+
+    if (f != NULL)
+        f();
+}
+
+static void w_call1(const char *name, FxU32 a)
+{
+    void (__stdcall *f)(FxU32) = (void (__stdcall *)(FxU32))w_proc(name);
+
+    if (f != NULL)
+        f(a);
+}
+#define WRAP(x) x
+#else
+#define WRAP(x)
+#endif
+
 /* ---- Glide functions (the exports jump here, see gen-fake.awk) ---- */
 
-void __stdcall fk_grGlideInit(void) { n_init++; }
-void __stdcall fk_grGlideShutdown(void) { n_shutdown++; }
+void __stdcall fk_grGlideInit(void)
+{
+    n_init++;
+    WRAP(w_call0("_grGlideInit@0"));
+}
 
+void __stdcall fk_grGlideShutdown(void)
+{
+    n_shutdown++;
+    WRAP(w_call0("_grGlideShutdown@0"));
+}
+
+#ifndef FK_GLIDE3
 static void board(GrHwConfiguration *hw, int n, unsigned long family)
 {
     GrVoodooConfig_t *v = &hw->SSTs[n].sstBoard.VoodooConfig;
@@ -250,20 +330,19 @@ FxBool __stdcall fk_grSstQueryHardware(GrHwConfiguration *hw)
     return FXTRUE;
 }
 
+#endif
+
 void __stdcall fk_grSstSelect(int which)
 {
     (void)which;
     n_select++;
 }
 
-FxBool __stdcall fk_grSstWinOpen(FxU32 hwnd, GrScreenResolution_t res,
-                                 GrScreenRefresh_t refresh, GrColorFormat_t cf,
-                                 GrOriginLocation_t origin, int ncol, int naux)
+static int open_screen(GrScreenResolution_t res, GrOriginLocation_t origin)
 {
-    (void)hwnd; (void)refresh; (void)cf; (void)ncol; (void)naux;
     n_open++;
     if (res != GR_RESOLUTION_640x480 && res != GR_RESOLUTION_1024x768)
-        return FXFALSE;
+        return 0;
     scr_w = res == GR_RESOLUTION_1024x768 ? 1024 : 640;
     scr_h = res == GR_RESOLUTION_1024x768 ? 768 : 480;
     st.origin = (FxU32)origin;
@@ -274,10 +353,10 @@ FxBool __stdcall fk_grSstWinOpen(FxU32 hwnd, GrScreenResolution_t res,
     st.clip[2] = scr_w;
     st.clip[3] = scr_h;
     is_open = 1;
-    return FXTRUE;
+    return 1;
 }
 
-void __stdcall fk_grSstWinClose(void)
+static void close_screen(void)
 {
     n_close++;
     if (!is_open)
@@ -287,8 +366,168 @@ void __stdcall fk_grSstWinClose(void)
     dump_stats();
 }
 
+#ifdef FK_GLIDE3
+#define FK_CONTEXT 0x1234
+static FxU32 pixel_format = GR_PIXFMT_RGB_565;
+
+FxU32 __stdcall fk_grSstWinOpen(FxU32 hwnd, GrScreenResolution_t res,
+                                GrScreenRefresh_t refresh, GrColorFormat_t cf,
+                                GrOriginLocation_t origin, int ncol, int naux)
+{
+    (void)hwnd; (void)refresh; (void)cf; (void)ncol; (void)naux;
+    pixel_format = GR_PIXFMT_RGB_565;
+    return open_screen(res, origin) ? FK_CONTEXT : 0;
+}
+
+static FxU32 __stdcall open_ext(FxU32 hwnd, GrScreenResolution_t res,
+                                GrScreenRefresh_t refresh, GrColorFormat_t cf,
+                                GrOriginLocation_t origin, FxU32 pixfmt, int ncol, int naux)
+{
+    (void)hwnd; (void)refresh; (void)cf; (void)ncol; (void)naux;
+    pixel_format = pixfmt;
+    return open_screen(res, origin) ? FK_CONTEXT : 0;
+}
+
+FxU32 __stdcall fk_grSstWinClose(FxU32 ctx)
+{
+    if (ctx != FK_CONTEXT)
+        return 0;
+    close_screen();
+    return 1;
+}
+
+FxU32 __stdcall fk_grSelectContext(FxU32 ctx) { return ctx == FK_CONTEXT && is_open; }
+
+static unsigned long chips(void)
+{
+    unsigned long n = env_num("FAKEGLIDE_CHIPS", 1);
+
+    return n == 2 || n == 4 ? n : 1;
+}
+
+FxU32 __stdcall fk_grGet(FxU32 pname, FxU32 plength, FxI32 *out)
+{
+    unsigned long family = env_num("FAKEGLIDE_FAMILY", 0);
+    int uma = family >= 3;
+    int sli = env_num("FAKEGLIDE_SLI", 0) != 0;
+    FxI32 v;
+
+    if (out == NULL)
+        return 0;
+    if (plength == 16) {
+        if (pname == GR_VIEWPORT) {
+            out[0] = 0; out[1] = 0; out[2] = scr_w; out[3] = scr_h;
+        } else if (pname == GR_BITS_RGBA) {
+            int deep = pixel_format == GR_PIXFMT_ARGB_8888;
+
+            out[0] = deep ? 8 : 5; out[1] = deep ? 8 : 6;
+            out[2] = deep ? 8 : 5; out[3] = deep ? 8 : 0;
+        } else {
+            return 0;
+        }
+        return 16;
+    }
+    if (plength != 4)
+        return 0;
+    switch (pname) {
+    case GR_NUM_BOARDS: v = env_num("FAKEGLIDE_BOARDS", 1) == 2 ? 2 : 1; break;
+    case GR_NUM_FB:     v = family == 5 ? (FxI32)chips() : (sli ? 2 : 1); break;
+    case GR_NUM_TMU:    v = family == 1 || family == 3 ? 1 : 2; break;
+    case GR_MEMORY_FB:  v = (family == 1 ? 2 : (uma ? 12 : 4)) << 20; break;
+    case GR_MEMORY_TMU: v = (family == 1 ? 2 : 4) << 20; break;
+    case GR_MEMORY_UMA: v = uma ? (family == 5 ? 32 : 16) << 20 : 0; break;
+    case GR_GLIDE_STATE_SIZE:        v = (FxI32)STATE_BYTES; break;
+    case GR_GLIDE_VERTEXLAYOUT_SIZE: v = (FxI32)sizeof layout; break;
+    default: return 0;
+    }
+    *out = v;
+    return 4;
+}
+
+const char *__stdcall fk_grGetString(FxU32 pname)
+{
+    unsigned long family = env_num("FAKEGLIDE_FAMILY", 0);
+
+    switch (pname) {
+    case GR_HARDWARE:
+        if (family == 1) return "Voodoo Graphics";
+        if (family == 3) return "Voodoo Banshee (tm)";
+        if (family == 4) return "Voodoo3 (tm)";
+        if (family == 5)
+            return chips() == 4 ? "Voodoo5 6000 (tm)" :
+                   (chips() == 2 ? "Voodoo5 5500 (tm)" : "Voodoo4 (tm)");
+        return "Voodoo2";
+    case GR_RENDERER: return "Glide";
+    case GR_VERSION: return "3.99 fake";
+    case GR_EXTENSION: return " FAKE ";
+    default: return "ERROR";
+    }
+}
+
+void *__stdcall fk_grGetProcAddress(char *name)
+{
+    if (name != NULL && env_num("FAKEGLIDE_FAMILY", 0) == 5 &&
+        lstrcmpA(name, "grSstWinOpenExt") == 0)
+        return (void *)open_ext;
+    return NULL;
+}
+
+void __stdcall fk_grVertexLayout(FxU32 param, FxI32 offset, FxU32 mode)
+{
+    if (param < N_PARAMS) {
+        layout.offset[param] = offset;
+        layout.mode[param] = mode;
+    }
+}
+
+static void copy(void *dst, const void *src, unsigned n)
+{
+    unsigned char *d = (unsigned char *)dst;
+    const unsigned char *s = (const unsigned char *)src;
+
+    while (n-- > 0)
+        *d++ = *s++;
+}
+
+void __stdcall fk_grGlideGetVertexLayout(void *out) { copy(out, &layout, sizeof layout); }
+void __stdcall fk_grGlideSetVertexLayout(const void *in) { copy(&layout, in, sizeof layout); }
+void __stdcall fk_grCoordinateSpace(FxU32 mode) { st.coords = mode; }
+void __stdcall fk_grEnable(FxU32 mode) { if (mode == GR_STENCIL_MODE_EXT) st.stencil = 1; }
+void __stdcall fk_grDisable(FxU32 mode) { if (mode == GR_STENCIL_MODE_EXT) st.stencil = 0; }
+
+#else
+
+FxBool __stdcall fk_grSstWinOpen(FxU32 hwnd, GrScreenResolution_t res,
+                                 GrScreenRefresh_t refresh, GrColorFormat_t cf,
+                                 GrOriginLocation_t origin, int ncol, int naux)
+{
+    (void)hwnd; (void)refresh; (void)cf; (void)ncol; (void)naux;
+    if (!open_screen(res, origin))
+        return FXFALSE;
+#ifdef FK_WRAPPER
+    {
+        FxU32 (__stdcall *f)(FxU32, int, int, int, int, int, int) =
+            (FxU32 (__stdcall *)(FxU32, int, int, int, int, int, int))
+                w_proc("_grSstWinOpen@28");
+
+        w_ctx = f != NULL ? f(hwnd, (int)res, (int)refresh, (int)cf, (int)origin,
+                              ncol, naux) : 0;
+        if (w_ctx == 0)
+            return FXFALSE;
+    }
+#endif
+    return FXTRUE;
+}
+
+void __stdcall fk_grSstWinClose(void)
+{
+    close_screen();
+    WRAP(w_call1("_grSstWinClose@4", w_ctx));
+}
+
 FxU32 __stdcall fk_grSstScreenWidth(void) { return scr_w; }
 FxU32 __stdcall fk_grSstScreenHeight(void) { return scr_h; }
+#endif
 
 /* Simplification: the low 16 bits of 'color' are used as an RGB565 value. */
 void __stdcall fk_grBufferClear(GrColor_t color, GrAlpha_t alpha, FxU16 depth)
@@ -314,6 +553,7 @@ void __stdcall fk_grBufferSwap(int interval)
     for (i = 0; i < (unsigned)(scr_w * scr_h); i++)
         front[i] = back[i];
     spin_us(env_num("FAKEGLIDE_SWAP_US", 0));
+    WRAP(w_call1("_grBufferSwap@4", (FxU32)interval));
 }
 
 static void flip_copy(unsigned short *dst, const unsigned short *src)
@@ -387,18 +627,26 @@ FxU32 __stdcall fk_grTexCalcMemRequired(GrLOD_t a, GrLOD_t b, GrAspectRatio_t c,
 
 /* ---- render state ---- */
 
+#ifdef FK_GLIDE3
+void __stdcall fk_grGlideGetState(void *s)
+#else
 void __stdcall fk_grGlideGetState(GrState *s)
+#endif
 {
     const unsigned char *src = (const unsigned char *)&st;
     unsigned char *dst = (unsigned char *)s;
     unsigned i;
 
     n_getstate++;
-    for (i = 0; s != NULL && i < sizeof *s; i++)
+    for (i = 0; s != NULL && i < STATE_BYTES; i++)
         dst[i] = i < sizeof st ? src[i] : 0;
 }
 
+#ifdef FK_GLIDE3
+void __stdcall fk_grGlideSetState(const void *s)
+#else
 void __stdcall fk_grGlideSetState(const GrState *s)
+#endif
 {
     const unsigned char *src = (const unsigned char *)s;
     unsigned char *dst = (unsigned char *)&st;
@@ -499,10 +747,45 @@ static int inside(long ax, long ay, long bx, long by, long px, long py)
     return e > 0 || (e == 0 && (by < ay || (by == ay && bx > ax)));
 }
 
-/* One color per triangle (that of the first vertex): enough for the overlay. */
-void __stdcall fk_grDrawTriangle(const GrVertex *a, const GrVertex *b, const GrVertex *c)
+#ifdef FK_GLIDE3
+/* Words of x, y, r, g, b, a in a vertex, or 0 if the layout or the state does
+ * not suit an untextured triangle in window coordinates. */
+static int offsets(int *o)
 {
-    const GrVertex *v[3];
+    unsigned i;
+
+    if (st.coords != GR_WINDOW_COORDS || st.stencil != 0 ||
+        !layout.mode[GR_PARAM_XY] || !layout.mode[GR_PARAM_RGB] || !layout.mode[GR_PARAM_A])
+        return 0;
+    for (i = 0; i < N_PARAMS; i++)
+        if (layout.mode[i] && i != GR_PARAM_XY && i != GR_PARAM_RGB && i != GR_PARAM_A)
+            return 0;
+    o[0] = layout.offset[GR_PARAM_XY] / 4;
+    o[1] = o[0] + 1;
+    o[2] = layout.offset[GR_PARAM_RGB] / 4;
+    o[3] = o[2] + 1;
+    o[4] = o[2] + 2;
+    o[5] = layout.offset[GR_PARAM_A] / 4;
+    return 1;
+}
+#else
+static int offsets(int *o)
+{
+    o[0] = GR_VERTEX_X_OFFSET;
+    o[1] = GR_VERTEX_Y_OFFSET;
+    o[2] = GR_VERTEX_R_OFFSET;
+    o[3] = GR_VERTEX_G_OFFSET;
+    o[4] = GR_VERTEX_B_OFFSET;
+    o[5] = GR_VERTEX_A_OFFSET;
+    return 1;
+}
+#endif
+
+/* One color per triangle (that of the first vertex): enough for the overlay. */
+void __stdcall fk_grDrawTriangle(const void *a, const void *b, const void *c)
+{
+    const void *v[3];
+    int o[6];
     const FxU32 *c0;
     long x[3], y[3], r, g, bl, al, px, py, x0, x1, y0, y1;
     int i;
@@ -510,21 +793,26 @@ void __stdcall fk_grDrawTriangle(const GrVertex *a, const GrVertex *b, const GrV
     n_tri++;
     frame_tri++;
     v[0] = a; v[1] = b; v[2] = c;
+    /* cppcheck-suppress knownConditionTrueFalse */
+    if (!offsets(o)) {
+        n_bad_tri++;
+        return;
+    }
     for (i = 0; i < 3; i++) {
         const FxU32 *bits = (const FxU32 *)v[i];
 
-        x[i] = f2i(bits[GR_VERTEX_X_OFFSET]);
-        y[i] = f2i(bits[GR_VERTEX_Y_OFFSET]);
+        x[i] = f2i(bits[o[0]]);
+        y[i] = f2i(bits[o[1]]);
         if (x[i] < 0 || y[i] < 0 || x[i] > scr_w || y[i] > scr_h) {
             n_bad_tri++;
             return;
         }
     }
     c0 = (const FxU32 *)a;
-    r = f2i(c0[GR_VERTEX_R_OFFSET]);
-    g = f2i(c0[GR_VERTEX_G_OFFSET]);
-    bl = f2i(c0[GR_VERTEX_B_OFFSET]);
-    al = f2i(c0[GR_VERTEX_A_OFFSET]);
+    r = f2i(c0[o[2]]);
+    g = f2i(c0[o[3]]);
+    bl = f2i(c0[o[4]]);
+    al = f2i(c0[o[5]]);
     if (!state_ok(&st, al) || r < 0 || g < 0 || bl < 0 || al < 0) {
         n_bad_tri++;
         return;

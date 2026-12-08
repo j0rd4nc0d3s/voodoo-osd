@@ -1,5 +1,6 @@
-/* voodoo-osd - glide2x.dll proxy: loads the real Glide 2.x runtime by absolute
- * path and forwards every export to it (see the generated trampolines). */
+/* voodoo-osd - glide2x.dll / glide3x.dll proxy: loads the real Glide runtime by
+ * absolute path and forwards every export to it (see the generated
+ * trampolines). VO_GLIDE3 selects the second one. */
 #include "vo.h"
 
 #ifndef VO_VERSION
@@ -8,7 +9,14 @@
 
 #define VO_INI_NAME "glideovl.ini"
 #define VO_LOG_NAME "glideovl.log"
-#define VO_REAL_NAME "\\glide2x.dll"
+#ifdef VO_GLIDE3
+#define VO_API "glide3x"
+#define VO_REAL_KEY "real_dll3"
+#else
+#define VO_API "glide2x"
+#define VO_REAL_KEY "real_dll"
+#endif
+#define VO_REAL_NAME "\\" VO_API ".dll"
 
 static HMODULE g_real;
 
@@ -69,23 +77,24 @@ static int join(char *dst, unsigned size, const char *a, const char *b)
 }
 
 /* Real DLL path: [general] real_dll from the INI if present and valid,
- * otherwise <Windows system directory>\glide2x.dll. Never a relative path. */
+ * otherwise <Windows system directory>\glide2x.dll
+ * (real_dll3 and glide3x.dll for the Glide 3 proxy). Never a relative path. */
 static int resolve_real(const char *ini, char *out, unsigned size)
 {
     char custom[MAX_PATH];
     char sysdir[MAX_PATH];
     DWORD n;
 
-    n = GetPrivateProfileStringA("general", "real_dll", "", custom,
+    n = GetPrivateProfileStringA("general", VO_REAL_KEY, "", custom,
                                  sizeof custom, ini);
     if (n >= sizeof custom - 1) {
-        vo_log("config: real_dll too long");
+        vo_log("config: " VO_REAL_KEY " too long");
         return 0;
     }
     if (custom[0] != '\0') {
         if (!vo_path_is_safe_absolute(custom) ||
             !vo_ends_with_nocase(custom, ".dll")) {
-            vo_log("config: real_dll is not a safe absolute path to a .dll");
+            vo_log("config: " VO_REAL_KEY " is not a safe absolute path to a .dll");
             return 0;
         }
         return join(out, size, custom, "");
@@ -115,19 +124,20 @@ static BOOL attach(HINSTANCE self)
     if (GetPrivateProfileIntA("general", "log", 1, ini) != 0)
         vo_log_open(logp);
     vo_log_s("voodoo-osd proxy starting, version ", VO_VERSION);
+    vo_log("api: " VO_API);
 
     if (!resolve_real(ini, real, sizeof real))
         return FALSE;
-    vo_log_s("real glide2x: ", real);
+    vo_log_s("real " VO_API ": ", real);
 
     g_real = LoadLibraryExA(real, NULL, LOAD_WITH_ALTERED_SEARCH_PATH);
     if (g_real == NULL) {
-        vo_log_n("cannot load the real glide2x.dll, error ", GetLastError());
+        vo_log_n("cannot load the real " VO_API ".dll, error ", GetLastError());
         return FALSE;
     }
     if (g_real == self) {
         /* the "real" path points at this very DLL: refuse to forward to ourselves */
-        vo_log("the real glide2x.dll path is this proxy; refusing to load");
+        vo_log("the real " VO_API ".dll path is this proxy; refusing to load");
         FreeLibrary(g_real);
         g_real = NULL;
         return FALSE;
@@ -145,6 +155,7 @@ static BOOL attach(HINSTANCE self)
     }
     vo_log_n("exports forwarded: ", vo_count - missing);
     vo_log_n("exports missing: ", missing);
+    vo_layer_init();
     vo_overlay_init(ini, real);
     return TRUE;
 }
@@ -152,7 +163,8 @@ static BOOL attach(HINSTANCE self)
 static void detach(LPVOID reserved)
 {
     vo_overlay_shutdown();
-    vo_log("voodoo-osd proxy unloading");
+    vo_layer_shutdown();
+    vo_log("voodoo-osd proxy unloading: " VO_API);
     /* reserved != NULL: process is terminating, do not touch the loader */
     if (g_real != NULL && reserved == NULL)
         FreeLibrary(g_real);

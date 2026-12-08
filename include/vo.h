@@ -24,6 +24,13 @@ int vo_install(const char *name, void *hook);   /* route export 'name' to 'hook'
 void vo_overlay_init(const char *ini, const char *real_dll_path);
 void vo_overlay_shutdown(void);
 
+/* Nesting of the glide2x and glide3x proxies (src/layer.c). */
+void vo_layer_init(void);
+void vo_layer_shutdown(void);
+int vo_layer_inner(void);       /* 1 = called from inside the other layer */
+void vo_layer_enter(void);      /* around a hooked call into the real DLL */
+void vo_layer_leave(void);
+
 /* Path validation (src/path.c): absolute "X:\..." path, safe characters only. */
 int vo_path_is_safe_absolute(const char *path);
 

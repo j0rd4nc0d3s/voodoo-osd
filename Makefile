@@ -25,52 +25,75 @@ AWK := awk
 HOSTCC ?= cc
 
 B := build/$(CPU)
+G2 := $(B)/g2
+G3 := $(B)/g3
 # -s no stack checks, -zl no default libs (no C runtime), -wx -we max warnings as errors
-CFLAGS := -zq -bt=nt -$(CPU) -ox -s -zl -wx -we '-dVO_VERSION="$(VERSION)"' -i=include -i=third_party/glide2x/sst1 -i=$(WATCOM)/h -i=$(WATCOM)/h/nt
-SRCS := proxy log str path font scene render_glide render_lfb overlay card api2 pci
-OBJS := $(SRCS:%=$(B)/%.obj) $(B)/exports_gen.obj $(B)/stubs.obj
+CFLAGS := -zq -bt=nt -$(CPU) -ox -s -zl -wx -we '-dVO_VERSION="$(VERSION)"' -i=include -i=$(WATCOM)/h -i=$(WATCOM)/h/nt
+CFLAGS2 := $(CFLAGS) -i=third_party/glide2x/sst1
+CFLAGS3 := $(CFLAGS) -dVO_GLIDE3 -i=third_party/glide3x/h5
+COMMON := proxy log str path layer font scene render_glide render_lfb overlay card pci
+OBJS2 := $(COMMON:%=$(G2)/%.obj) $(G2)/api2.obj $(G2)/exports_gen.obj $(G2)/stubs.obj
+OBJS3 := $(COMMON:%=$(G3)/%.obj) $(G3)/api3.obj $(G3)/exports_gen.obj $(G3)/stubs.obj
+HEADERS := include/vo.h include/vo_draw.h include/vo_core.h include/vo_card.h
 
 .PHONY: all dist clean test
 
-third_party/glide2x/sst1/glide.h:
+third_party/glide2x/sst1/glide.h third_party/glide3x/h5/glide.h:
 	@echo "error: Glide headers missing; run tools/fetch-glide-headers.sh" >&2; exit 1
-all: $(B)/glide2x.dll
+all: $(B)/glide2x.dll $(B)/glide3x.dll
 
-$(B):
-	mkdir -p $(B)
+$(G2) $(G3):
+	mkdir -p $@
 
-$(B)/%.obj: src/%.c include/vo.h include/vo_draw.h include/vo_core.h include/vo_card.h third_party/glide2x/sst1/glide.h | $(B)
-	$(CC) $(CFLAGS) -fo=$@ $<
+$(G2)/%.obj: src/%.c $(HEADERS) third_party/glide2x/sst1/glide.h | $(G2)
+	$(CC) $(CFLAGS2) -fo=$@ $<
 
-$(B)/exports_gen.c: src/exports.lst tools/gen-exports.awk | $(B)
-	$(AWK) -v mode=names -f tools/gen-exports.awk $< > $@
+$(G3)/%.obj: src/%.c $(HEADERS) third_party/glide3x/h5/glide.h | $(G3)
+	$(CC) $(CFLAGS3) -fo=$@ $<
 
-$(B)/exports_gen.obj: $(B)/exports_gen.c include/vo.h
-	$(CC) $(CFLAGS) -fo=$@ $<
+$(G2)/exports.stamp: src/exports.lst | $(G2)
+	cp $< $(G2)/exports.lst && touch $@
+$(G3)/exports.stamp: src/exports3.lst | $(G3)
+	cp $< $(G3)/exports.lst && touch $@
 
-$(B)/stubs.asm: src/exports.lst tools/gen-exports.awk | $(B)
-	$(AWK) -v mode=asm -f tools/gen-exports.awk $< > $@
+%/exports_gen.c: %/exports.stamp tools/gen-exports.awk
+	$(AWK) -v mode=names -f tools/gen-exports.awk $*/exports.lst > $@
 
-$(B)/stubs.obj: $(B)/stubs.asm
+%/stubs.asm: %/exports.stamp tools/gen-exports.awk
+	$(AWK) -v mode=asm -f tools/gen-exports.awk $*/exports.lst > $@
+
+$(G2)/exports_gen.obj: $(G2)/exports_gen.c include/vo.h
+	$(CC) $(CFLAGS2) -fo=$@ $<
+$(G3)/exports_gen.obj: $(G3)/exports_gen.c include/vo.h
+	$(CC) $(CFLAGS3) -fo=$@ $<
+
+%/stubs.obj: %/stubs.asm
 	$(AS) -zq -fo=$@ $<
 
 # NOTE: '@' starts a file reference in wlink directives, so decorated names are quoted.
-$(B)/glide2x.lnk: src/exports.lst tools/gen-exports.awk Makefile | $(B)
-	{ echo "system nt_dll"; \
-	  echo "option quiet, nodefaultlibs, start='_DllEntry@12', offset=0x6F000000"; \
-	  echo "libpath $(WATCOM)/lib386/nt"; \
-	  echo "libpath $(WATCOM)/lib386"; \
-	  echo "library kernel32, version, user32, advapi32"; \
-	  for o in $(OBJS); do echo "file $$o"; done; \
-	  $(AWK) -v mode=lnk -f tools/gen-exports.awk src/exports.lst; \
-	  echo "name $(B)/glide2x.dll"; } > $@
+# $(call link,<dll name>,<objects>,<export list>,<image base>)
+define link
+{ echo "system nt_dll"; \
+  echo "option quiet, nodefaultlibs, start='_DllEntry@12', offset=$(4)"; \
+  echo "libpath $(WATCOM)/lib386/nt"; \
+  echo "libpath $(WATCOM)/lib386"; \
+  echo "library kernel32, version, user32, advapi32"; \
+  for o in $(2); do echo "file $$o"; done; \
+  $(AWK) -v mode=lnk -f tools/gen-exports.awk $(3); \
+  echo "name $(B)/$(1)"; } > $(B)/$(1).lnk
+$(LD) @$(B)/$(1).lnk
+endef
 
-$(B)/glide2x.dll: $(OBJS) $(B)/glide2x.lnk
-	$(LD) @$(B)/glide2x.lnk
+$(B)/glide2x.dll: $(OBJS2) src/exports.lst Makefile
+	$(call link,glide2x.dll,$(OBJS2),src/exports.lst,0x6F000000)
+
+$(B)/glide3x.dll: $(OBJS3) src/exports3.lst Makefile
+	$(call link,glide3x.dll,$(OBJS3),src/exports3.lst,0x6E000000)
 
 dist: all
 	mkdir -p dist
 	cp $(B)/glide2x.dll dist/glide2x.dll
+	cp $(B)/glide3x.dll dist/glide3x.dll
 	cp glideovl.ini dist/glideovl.ini
 
 # Host-side unit tests of the overlay logic (fake Glide, no Windows needed).

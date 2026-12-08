@@ -24,24 +24,35 @@ command -v winepath >/dev/null || { echo "error: winepath not found" >&2; exit 2
 echo "== build"
 make --no-print-directory CPU=6r all >/dev/null
 mkdir -p "$out"
-# build_fake <name> <export list> <version minor>: a fake "real" glide2x.dll that
-# exports exactly that list, and the test game that goes with it.
+# build_fake <name> <export list> <version minor> [2|3|wrapper]: a fake "real"
+# DLL that exports exactly that list, and the test game that goes with it.
 build_fake() {
     v=$out/$1
     mkdir -p "$v"
-    awk -v mode=asm -v partial=1 -f selftest/gen-fake.awk selftest/implemented.lst "$2" > "$v/fake_stubs.asm"
-    awk -v mode=table -v partial=1 -f selftest/gen-fake.awk selftest/implemented.lst "$2" > "$v/fake_table.h"
+    api=${4:-2}
+    defs=""
+    inc=third_party/glide2x/sst1
+    impl=selftest/implemented.lst
+    full=src/exports.lst
+    major=2
+    case $api in
+        3) defs="-dFK_GLIDE3"; inc=third_party/glide3x/h5; impl=selftest/implemented3.lst
+           full=src/exports3.lst; major=3 ;;
+        wrapper) defs="-dFK_WRAPPER" ;;
+    esac
+    awk -v mode=asm -v partial=1 -f selftest/gen-fake.awk "$impl" "$2" > "$v/fake_stubs.asm"
+    awk -v mode=table -v partial=1 -f selftest/gen-fake.awk "$impl" "$2" > "$v/fake_table.h"
     {
         echo "static const struct { const char *name; unsigned argbytes; } fk_missing[] = {"
-        LC_ALL=C sort -u "$2" | LC_ALL=C comm -13 - src/exports.lst |
+        LC_ALL=C sort -u "$2" | LC_ALL=C comm -13 - "$full" |
             awk -F@ '{ printf "    { \"%s\", %d },\n", $0, $NF }'
         echo "    { 0, 0 }"
         echo "};"
     } > "$v/fake_missing.h"
     # shellcheck disable=SC2086
-    wcc386 $cflags -i="$v" -fo="$v/fakeglide.obj" selftest/fakeglide.c
+    wcc386 $cflags $defs -i="$inc" -i="$v" -fo="$v/fakeglide.obj" selftest/fakeglide.c
     wasm -zq -fo="$v/fake_stubs.obj" "$v/fake_stubs.asm"
-    wrc -q -r -bt=nt -dFK_MINOR="$3" -i="$WATCOM/h" -i="$WATCOM/h/nt" \
+    wrc -q -r -bt=nt -dFK_MAJOR="$major" -dFK_MINOR="$3" -i="$WATCOM/h" -i="$WATCOM/h/nt" \
         -fo="$v/fakeglide.res" selftest/fakeglide.rc
     {
         echo "system nt_dll"
@@ -57,13 +68,13 @@ build_fake() {
     } > "$v/fakeglide.lnk"
     wlink @"$v/fakeglide.lnk"
     # shellcheck disable=SC2086
-    wcc386 $cflags -i="$v" -fo="$v/fakegame.obj" selftest/fakegame.c
+    wcc386 $cflags $defs -i="$inc" -i="$v" -fo="$v/fakegame.obj" selftest/fakegame.c
     wlink system nt option quiet, nodefaultlibs, start="'_start@0'" \
         libpath "$WATCOM/lib386/nt" libpath "$WATCOM/lib386" library kernel32, user32 \
         file "$v/fakegame.obj" name "$v/fakegame.exe"
     tools/check-exports.sh "$v/fakeglide.dll" "$2"
 }
-cflags="-zq -bt=nt -6r -ox -s -zl -wx -we -i=selftest -i=third_party/glide2x/sst1 -i=$WATCOM/h -i=$WATCOM/h/nt"
+cflags="-zq -bt=nt -6r -ox -s -zl -wx -we -i=selftest -i=$WATCOM/h -i=$WATCOM/h/nt"
 build_fake union src/exports.lst 99
 build_fake sst1 exports/sst1.glide2x.lst 48
 build_fake rush exports/rush-single.glide2x.lst 48
@@ -71,10 +82,16 @@ build_fake cvg exports/cvg.glide2x.lst 56
 build_fake banshee exports/h3-banshee.glide2x.lst 61
 build_fake voodoo3 exports/h3-voodoo3.glide2x.lst 61
 build_fake h5 exports/h5.glide2x.lst 61
+build_fake wrapper exports/h5.glide2x.lst 61 wrapper
+build_fake g3-union src/exports3.lst 99 3
+build_fake g3-cvg exports/cvg.glide3x.lst 3 3
+build_fake g3-banshee exports/h3-banshee.glide3x.lst 10 3
+build_fake g3-voodoo3 exports/h3-voodoo3.glide3x.lst 10 3
+build_fake g3-h5 exports/h5.glide3x.lst 10 3
 
 # The proxy must not use the FPU: it would be the game's (control word, stack).
 tab=$(printf '\t')
-for obj in build/6r/*.obj; do
+for obj in build/6r/g[23]/*.obj; do
     # wdis puts a tab between the bytes of an instruction and its mnemonic
     if wdis "$obj" | grep -Eq "^[0-9A-F]{4} +[0-9A-F ]+$tab+f[a-z0-9]+($tab|\$)"; then
         echo "error: x87 instructions in $obj" >&2
@@ -344,6 +361,126 @@ pci 0009
 family vsa100 h5 61 "VOODOO4/5 UMA" exports/h5.glide2x.lst FAKEGLIDE_FAMILY=3
 pci none
 family unknown-uma h5 61 "BANSHEE OR LATER UMA" exports/h5.glide2x.lst FAKEGLIDE_FAMILY=3
+
+# ---- Glide 3.x ----
+# run_game3 <scenario> <overlay INI lines> [VAR=value ...]; 'fake' names a g3 build
+run_game3() {
+    scenario=$1
+    ini=$2
+    shift 2
+    dir=$tmp/$scenario
+    mkdir -p "$dir/real"
+    cp "build/6r/glide3x.dll" "$out/$fake/fakegame.exe" "$dir/"
+    cp "$out/$fake/fakeglide.dll" "$dir/real/glide3x.dll"
+    printf '[general]\r\nlog=1\r\nreal_dll3=%s\r\n[overlay]\r\n' \
+        "$(winepath -w "$dir/real/glide3x.dll")" > "$dir/glideovl.ini"
+    printf '%b' "$ini" >> "$dir/glideovl.ini"
+    echo "== $scenario"
+    status=0
+    (cd "$dir" && env "$@" timeout 120 wine fakegame.exe) || status=$?
+    [ "$status" -eq 0 ] || fail "fakegame exit status $status"
+    touch "$dir/glideovl.log" "$dir/fake3.txt"
+    mv "$dir/fake3.txt" "$dir/fake.txt"
+    [ ! -f "$dir/fake3.bmp" ] || mv "$dir/fake3.bmp" "$dir/fake.bmp"
+}
+
+# family3 <scenario> <fake build> <version minor> <card line> <export list> [VAR=value ...]
+family3() {
+    name=$1
+    fake=$2
+    version=$3
+    card=$4
+    list=$5
+    shift 5
+    # shellcheck disable=SC2086
+    run_game3 "$name" "$fixed" $timing "$@"
+    log_has "api: glide3x"
+    log_has "overlay: real Glide version 3.$version.0.1"
+    log_has "overlay: card $card"
+    log_has "exports forwarded: $(grep -c . "$list")"
+    log_has "exports missing: $(($(grep -c . src/exports3.lst) - $(grep -c . "$list")))"
+    drawn_with glide
+}
+family3 g3-v1 g3-cvg 3 "VOODOO 4MB SLI OFF" exports/cvg.glide3x.lst FAKEGLIDE_FAMILY=1
+family3 g3-v2 g3-cvg 3 "VOODOO2 12MB SLI OFF" exports/cvg.glide3x.lst
+family3 g3-v2-sli g3-cvg 3 "2X VOODOO2 12MB SLI" exports/cvg.glide3x.lst FAKEGLIDE_SLI=1
+family3 g3-v2-second-board g3-cvg 3 "VOODOO2 12MB SLI OFF BOARD 2/2" exports/cvg.glide3x.lst \
+    FAKEGLIDE_BOARDS=2 SELFTEST_BOARD=1
+family3 g3-banshee g3-banshee 10 "BANSHEE 16MB UMA" exports/h3-banshee.glide3x.lst FAKEGLIDE_FAMILY=3
+family3 g3-voodoo3 g3-voodoo3 10 "VOODOO3 16MB UMA" exports/h3-voodoo3.glide3x.lst FAKEGLIDE_FAMILY=4
+family3 g3-vsa1 g3-h5 10 "VOODOO4/5 1 CHIP 32MB UMA" exports/h5.glide3x.lst FAKEGLIDE_FAMILY=5
+family3 g3-vsa2 g3-h5 10 "VOODOO4/5 2 CHIPS 32MB/CHIP UMA" exports/h5.glide3x.lst \
+    FAKEGLIDE_FAMILY=5 FAKEGLIDE_CHIPS=2
+family3 g3-vsa4 g3-h5 10 "VOODOO4/5 4 CHIPS 32MB/CHIP UMA" exports/h5.glide3x.lst \
+    FAKEGLIDE_FAMILY=5 FAKEGLIDE_CHIPS=4
+
+# Glide 3 draws the very same picture as Glide 2, with both renderers and origins
+fake=g3-union
+for renderer in glide lfb; do
+    for origin in 0 1; do
+        # shellcheck disable=SC2086
+        run_game3 "g3-picture-$renderer-origin$origin" \
+            "${plain}renderer=$renderer\r\ncorner=br\r\nsize=200\r\n" \
+            $timing FAKEGLIDE_CORNER=3 "SELFTEST_ORIGIN=$origin"
+        drawn_with "$renderer"
+        same_image g3-br-200.bmp
+    done
+done
+
+# shellcheck disable=SC2086
+run_game3 g3-reopen "${plain}corner=br\r\n" \
+    SELFTEST_FRAMES=200 FAKEGLIDE_SWAP_US=10000 SELFTEST_REOPEN=1 FAKEGLIDE_CORNER=3
+stat_is winopen 2
+stat_is bad_triangles 0
+stat_is pixels_elsewhere 0
+same_image g3-reopen-br-1024.bmp
+
+# shellcheck disable=SC2086
+run_game3 g3-shutdown-reinit "${plain}" \
+    SELFTEST_FRAMES=200 FAKEGLIDE_SWAP_US=10000 SELFTEST_SHUTDOWN=1
+stat_is init 2
+stat_gt0 pixels_in_corner
+stat_is bad_triangles 0
+
+# 32 bpp (GR_PIXFMT_ARGB_8888 = 5) through grSstWinOpenExt on VSA-100
+fake=g3-h5
+# shellcheck disable=SC2086
+run_game3 g3-32bpp "$fixed" $timing FAKEGLIDE_FAMILY=5 SELFTEST_PIXFMT=5
+drawn_with glide
+# shellcheck disable=SC2086
+run_game3 g3-32bpp-lfb "${fixed}renderer=lfb\r\n" $timing FAKEGLIDE_FAMILY=5 SELFTEST_PIXFMT=5
+log_has "the LFB renderer only writes plain RGB565"
+stat_is lock 0
+stat_is pixels_in_corner 0
+
+# ---- both proxies at once: glide2x.dll is a wrapper over glide3x.dll ----
+pci 0009
+scenario=wrapper
+dir=$tmp/$scenario
+mkdir -p "$dir/real"
+cp build/6r/glide2x.dll build/6r/glide3x.dll "$out/wrapper/fakegame.exe" "$dir/"
+cp "$out/wrapper/fakeglide.dll" "$dir/real/glide2x.dll"
+cp "$out/g3-h5/fakeglide.dll" "$dir/real/glide3x.dll"
+printf '[general]\r\nlog=1\r\nreal_dll=%s\r\nreal_dll3=%s\r\n[overlay]\r\n%b' \
+    "$(winepath -w "$dir/real/glide2x.dll")" "$(winepath -w "$dir/real/glide3x.dll")" \
+    "$fixed" > "$dir/glideovl.ini"
+echo "== $scenario"
+status=0
+# shellcheck disable=SC2086
+(cd "$dir" && env $timing FAKEGLIDE_FAMILY=3 timeout 120 wine fakegame.exe) || status=$?
+[ "$status" -eq 0 ] || fail "fakegame exit status $status"
+touch "$dir/glideovl.log" "$dir/fake.txt" "$dir/fake3.txt"
+log_has "api: glide2x"
+log_has "api: glide3x"
+v=$(grep -c "overlay: window open, width" "$dir/glideovl.log")
+[ "$v" = 1 ] || fail "$v layers opened an overlay window, expected 1"
+drawn_with glide
+mv "$dir/fake3.txt" "$dir/fake.txt"
+stat_is swap 80
+stat_is winopen 1
+stat_is triangles 0
+stat_is getstate 0
+pci none
 
 # the game restarts Glide halfway: the overlay comes back, nothing is left behind
 fake=cvg

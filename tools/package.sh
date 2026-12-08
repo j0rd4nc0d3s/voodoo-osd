@@ -3,7 +3,7 @@
 # Usage: tools/package.sh <version> <arch> <outdir>
 #   version  e.g. 0.1.0 or 0.1.0-rc.1 (without the leading "v")
 #   arch     i686 (CPU=6r) or i586 (CPU=5r)
-# Expects dist/glide2x.dll and dist/glideovl.ini (produced by "make dist").
+# Expects dist/glide2x.dll, dist/glide3x.dll and dist/glideovl.ini (produced by "make dist").
 # Output:  <outdir>/voodoo-osd-<version>-win9x-<arch>.zip
 set -eu
 
@@ -23,7 +23,7 @@ case $arch in
     *) echo "error: bad arch '$arch'" >&2; exit 2 ;;
 esac
 
-for f in dist/glide2x.dll dist/glideovl.ini LICENSE THIRD_PARTY_NOTICES.md; do
+for f in dist/glide2x.dll dist/glide3x.dll dist/glideovl.ini LICENSE THIRD_PARTY_NOTICES.md; do
     [ -f "$f" ] || { echo "error: missing $f" >&2; exit 1; }
 done
 
@@ -34,6 +34,7 @@ pkg="$stage/$name"
 mkdir -p "$pkg" "$outdir"
 
 cp dist/glide2x.dll "$pkg/glide2x.dll"
+cp dist/glide3x.dll "$pkg/glide3x.dll"
 # Windows 98 text files use CRLF line endings.
 crlf() { sed -e 's/\r$//' -e 's/$/\r/' "$1" > "$2"; }
 crlf dist/glideovl.ini "$pkg/glideovl.ini"
@@ -44,14 +45,16 @@ cat > "$stage/README.txt.lf" <<EOF
 voodoo-osd $version ($arch)
 ==============================
 
-On-screen stats overlay for 3dfx Glide 2.x games on Windows 98.
+On-screen stats overlay for 3dfx Glide 2.x and 3.x games on Windows 9x/ME.
 
 INSTALL
-  Copy glide2x.dll and glideovl.ini into the GAME folder, next to the game .exe.
-  NEVER replace the glide2x.dll in C:\\WINDOWS\\SYSTEM: the proxy needs it.
+  Copy glideovl.ini and the DLL your game uses into the GAME folder, next to the
+  game .exe: glide2x.dll for Glide 2.x games, glide3x.dll for Glide 3.x games.
+  If you do not know which, copy both.
+  NEVER replace the DLLs in C:\\WINDOWS\\SYSTEM: the proxy needs them.
 
 UNINSTALL
-  Delete glide2x.dll, glideovl.ini and glideovl.log from the game folder.
+  Delete glide2x.dll, glide3x.dll, glideovl.ini and glideovl.log from the game folder.
 
 VERIFY THIS DOWNLOAD
   sha256sum -c SHA256SUMS

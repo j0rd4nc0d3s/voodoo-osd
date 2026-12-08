@@ -1,7 +1,6 @@
 #include "vo.h"
 
 static HANDLE g_log = INVALID_HANDLE_VALUE;
-static unsigned long g_written;
 
 void vo_log_open(const char *path)
 {
@@ -10,7 +9,7 @@ void vo_log_open(const char *path)
 
     if (g_log != INVALID_HANDLE_VALUE)
         return;
-    h = CreateFileA(path, GENERIC_WRITE, FILE_SHARE_READ, NULL, OPEN_ALWAYS,
+    h = CreateFileA(path, GENERIC_WRITE, FILE_SHARE_READ | FILE_SHARE_WRITE, NULL, OPEN_ALWAYS,
                     FILE_ATTRIBUTE_NORMAL, NULL);
     if (h == INVALID_HANDLE_VALUE)
         return;
@@ -22,29 +21,28 @@ void vo_log_open(const char *path)
             CloseHandle(h);
             return;
         }
-        size = 0;
     } else if (SetFilePointer(h, 0, NULL, FILE_END) == 0xFFFFFFFFUL) {
         CloseHandle(h);
         return;
     }
     g_log = h;
-    g_written = size;
 }
 
 static void put(const char *line, unsigned len)
 {
     DWORD done = 0;
+    DWORD size;
 
     if (g_log == INVALID_HANDLE_VALUE)
         return;
-    if (g_written + len > VO_LOG_MAX_BYTES)
+    /* both proxies may share the file: always append at its current end */
+    size = SetFilePointer(g_log, 0, NULL, FILE_END);
+    if (size == 0xFFFFFFFFUL || size + len > VO_LOG_MAX_BYTES)
         return;
     if (!WriteFile(g_log, line, len, &done, NULL)) {
         CloseHandle(g_log);
         g_log = INVALID_HANDLE_VALUE;
-        return;
     }
-    g_written += done;
 }
 
 static void put_line(char *buf, unsigned size)
