@@ -365,7 +365,7 @@ static void test_renderers(void)
     int i, l;
     /* the longest lines the overlay can really build */
     static const char *const worst[] = {
-        "FPS 9999.9", "FRAME 9999.9 MAX 9999.9 MS", "AVG 9999.9 1% 9999.9 0.1% 9999.9",
+        "FPS    99999.9", "FRAME  99999.99 MS", "1% LOW 99999.9",
         "GLIDE 8888.8888.8888.888",
         "2X VOODOO RUSH 88MB SLI OFF", "1600X1200 120HZ", "TEX 88.8/88MB FB 88.8/88MB",
         "RAM 8888/8888MB" };
@@ -468,8 +468,8 @@ static void test_timing(void)
     swap_cost_ms = 4;
     CHECK(((fn_winopen)hook("_grSstWinOpen@28"))(0, 0, 0, 0, 0, 2, 1) == 1);
     run_frames(200, 6);
-    CHECK(strcmp(g.win[0].line[0], "FPS 100.0") == 0);
-    CHECK(strcmp(g.win[0].line[1], "FRAME 10.0 MAX 10.0 MS") == 0);
+    CHECK(strcmp(g.win[0].line[0], "FPS     100.0") == 0);
+    CHECK(strcmp(g.win[0].line[1], "FRAME   10.00 MS") == 0);
     run_frames(1, 5000);                      /* a level load is left out of the session */
     ((fn_void)hook("_grSstWinClose@0"))();
 
@@ -477,8 +477,8 @@ static void test_timing(void)
     restart("lfb", NULL, NULL);
     CHECK(((fn_winopen)hook("_grSstWinOpen@28"))(0, 0, 0, 0, 0, 2, 1) == 1);
     run_frames(200, 6);
-    CHECK(strcmp(g.win[0].line[0], "FPS 100.0") == 0);
-    CHECK(strcmp(g.win[0].line[1], "FRAME 10.0 MS") == 0);
+    CHECK(strcmp(g.win[0].line[0], "FPS     100.0") == 0);
+    CHECK(strcmp(g.win[0].line[1], "FRAME   10.00 MS") == 0);
     CHECK(strncmp(g.win[0].line[2], "GLIDE", 5) == 0);
     ((fn_void)hook("_grSstWinClose@0"))();
     qpc_freq = 1000000;
@@ -498,15 +498,20 @@ static void test_session(void)
     run_frames(4, 50);
     run_frames(60, 10);
     build_lines(&g.win[0]);
-    CHECK(strcmp(g.win[0].line[2], "AVG 95.6 1% 19.9 0.1% 19.9") == 0);
+    CHECK(strcmp(g.win[0].line[1], "AVG      95.6") == 0);
+    CHECK(strncmp(g.win[0].line[2], "FRAME  ", 7) == 0);
+    CHECK(strcmp(g.win[0].line[3], "1% LOW   19.9") == 0);
+    CHECK(strcmp(g.win[0].line[4], "0.1%     19.9") == 0);
+    CHECK(strcmp(g.win[0].line[5], "MAX     100.0") == 0);
+    CHECK(strncmp(g.win[0].line[6], "MIN    ", 7) == 0);
     ((fn_void)hook("_grSstWinClose@0"))();
     CHECK(count("session skipped seconds: 2") == 1);
     CHECK(count("session frames: 354") == 1);
-    CHECK(count("session fps average: 95.6") == 1);
-    CHECK(count("session frame ms average: 10.45") == 1);
-    CHECK(count("session fps 1% low: 19.9") == 1);
+    CHECK(count("session AVG FPS: 95.6") == 1);
+    CHECK(count("session FRAME ms average: 10.45") == 1);
+    CHECK(count("session 1% LOW FPS: 19.9") == 1);
     CHECK(count("session worst frame ms: 50.0") == 1);
-    CHECK(count("session fps best second: 100.0") == 1);
+    CHECK(count("session MAX FPS (best second): 100.0") == 1);
     vo_overlay_shutdown();                    /* nothing new: not written twice */
     CHECK(count("session frames: ") == 1);
 
@@ -625,8 +630,8 @@ int main(void)
     memset(fb, 0, sizeof fb);
     run_frames(60, 10);   /* 600 ms at 10 ms/frame = 100 FPS */
     CHECK(g.win[0].nlines == 7);
-    CHECK(strcmp(g.win[0].line[0], "FPS 100.0") == 0);
-    CHECK(strcmp(g.win[0].line[1], "FRAME 10.0 MAX 10.0 MS") == 0);
+    CHECK(strcmp(g.win[0].line[0], "FPS     100.0") == 0);
+    CHECK(strcmp(g.win[0].line[1], "FRAME   10.00 MS") == 0);
     CHECK(strcmp(g.win[0].line[2], "GLIDE 2.56.0.459") == 0);
     CHECK(strcmp(g.win[0].line[3], "2X VOODOO2 12MB SLI") == 0);
     CHECK(strcmp(g.win[0].line[4], "320X200 60HZ") == 0);
@@ -713,7 +718,7 @@ int main(void)
         CHECK(locks == l);
     }
 
-    CHECK(strstr(logbuf, "session fps average: ") != NULL);
+    CHECK(strstr(logbuf, "session AVG FPS: ") != NULL);
     CHECK(strstr(logbuf, "session worst frame ms: ") != NULL);
     CHECK(strstr(logbuf, "invalid") == NULL);
     CHECK(count("ab ") == 0);

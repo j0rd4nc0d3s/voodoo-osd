@@ -153,10 +153,10 @@ int main(void)
     CHECK(vo_bench_stop(now) == 1);
     p = file[1].data;
     CHECK(strstr(p, "Duration (s): 10.410\r\n"));
-    CHECK(strstr(p, "FPS average: 96.0\r\n"));
-    CHECK(strstr(p, "Frame ms average: 10.41\r\n"));
-    CHECK(strstr(p, "FPS 1% low: 19.9\r\n"));
-    CHECK(strstr(p, "FPS 0.1% low: 19.9\r\n"));
+    CHECK(strstr(p, "AVG FPS: 96.0\r\n"));
+    CHECK(strstr(p, "FRAME ms average: 10.41\r\n"));
+    CHECK(strstr(p, "1% LOW FPS: 19.9\r\n"));
+    CHECK(strstr(p, "0.1% LOW FPS: 19.9\r\n"));
     CHECK(strstr(p, "Worst frame ms: 50.0\r\n"));
     for (lines = 0, p = file[0].data; (p = strchr(p, '\n')) != NULL; p++)
         lines++;

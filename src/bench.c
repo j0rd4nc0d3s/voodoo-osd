@@ -196,13 +196,13 @@ static void write_summary(void)
     put_os();
     put_num("Duration (s): ", b.time.ms, 3);
     put_num("Frames: ", b.n, 0);
-    put_num("FPS average: ", vo_stats_fps10(s), 1);
-    put_num("Frame ms average: ", (vo_stats_frame_us(s) + 5UL) / 10UL, 2);
-    put_num("FPS 1% low: ", vo_stats_low10(s, 100UL), 1);
-    put_num("FPS 0.1% low: ", vo_stats_low10(s, 1000UL), 1);
+    put_num("AVG FPS: ", vo_stats_fps10(s), 1);
+    put_num("FRAME ms average: ", (vo_stats_frame_us(s) + 5UL) / 10UL, 2);
+    put_num("1% LOW FPS: ", vo_stats_low10(s, 100UL), 1);
+    put_num("0.1% LOW FPS: ", vo_stats_low10(s, 1000UL), 1);
     if (s->seconds) {
-        put_num("FPS best second: ", s->best10, 1);
-        put_num("FPS worst second: ", s->low_sec10, 1);
+        put_num("MAX FPS (best second): ", s->best10, 1);
+        put_num("MIN FPS (worst second): ", s->low_sec10, 1);
     }
     put_num("Worst frame ms: ", s->worst_us / 100UL, 1);
     if (b.pauses != 0)

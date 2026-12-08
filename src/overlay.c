@@ -9,7 +9,7 @@
 #include "vo_bench.h"
 #include "vo_cpu.h"
 
-#define MAX_LINES 12
+#define MAX_LINES 14
 #define LINE_CHARS VO_LINE_CHARS
 #define UPDATE_MS 500UL
 #define MAX_LOCK_FAILURES 3
@@ -39,9 +39,7 @@ typedef struct {
     unsigned long prev;        /* clock at the last swap call */
     int prev_ok;
     unsigned long win_n, win_us;              /* frame times of this window */
-    unsigned long win_worst10; /* worst frame in the current window, 0.1 ms */
-    unsigned long show_worst10;
-    unsigned long frame10;     /* average frame time, 0.1 ms */
+    unsigned long frame100;    /* average frame time, 0.01 ms */
 
     char line[MAX_LINES][LINE_CHARS];
     int nlines;
@@ -117,6 +115,30 @@ static void add_line(win_t *v, const char *s)
         vo_strlcpy(v->line[v->nlines++], LINE_CHARS, s);
 }
 
+/* "LABEL  value": the label in a column of 7, the value right aligned in 6, so
+ * the numbers line up. Spaces cost nothing to draw. */
+static void add_value(win_t *v, const char *label, unsigned long value, int decimals,
+                      const char *unit)
+{
+    char t[LINE_CHARS], num[16];
+    unsigned n;
+
+    vo_strlcpy(t, sizeof t, label);
+    for (n = 0; t[n] != '\0'; n++)
+        ;
+    while (n++ < 7)
+        vo_strlcat(t, sizeof t, " ");
+    num[0] = '\0';
+    vo_cat_dec(num, sizeof num, value, decimals);
+    for (n = 0; num[n] != '\0'; n++)
+        ;
+    while (n++ < 6)
+        vo_strlcat(t, sizeof t, " ");
+    vo_strlcat(t, sizeof t, num);
+    vo_strlcat(t, sizeof t, unit);
+    add_line(v, t);
+}
+
 static void build_lines(win_t *v)
 {
     const vo_card *c = &v->card;
@@ -129,29 +151,24 @@ static void build_lines(win_t *v)
         vo_scene_build(&v->scene, v->line, v->nlines, &g.style, (int)v->w, (int)v->h);
         return;
     }
-    if (g.show_fps) {
-        vo_strlcpy(t, sizeof t, "FPS ");
-        cat_fixed1(t, sizeof t, v->fps10);
-        add_line(v, t);
-    }
-    if (g.show_frame) {
-        vo_strlcpy(t, sizeof t, "FRAME ");
-        cat_fixed1(t, sizeof t, v->frame10);
-        if (g.hires) {
-            vo_strlcat(t, sizeof t, " MAX ");
-            cat_fixed1(t, sizeof t, v->show_worst10 > 99999UL ? 99999UL : v->show_worst10);
+    {
+        /* session figures, only with [stats] show and a precise clock */
+        int stats = g.show_stats && g.hires && g.session.frames != 0;
+
+        if (g.show_fps)
+            add_value(v, "FPS", v->fps10, 1, "");
+        if (stats)
+            add_value(v, "AVG", vo_stats_fps10(&g.session), 1, "");
+        if (g.show_frame)
+            add_value(v, "FRAME", v->frame100, 2, " MS");
+        if (stats) {
+            add_value(v, "1% LOW", vo_stats_low10(&g.session, 100UL), 1, "");
+            add_value(v, "0.1%", vo_stats_low10(&g.session, 1000UL), 1, "");
+            if (g.session.seconds) {
+                add_value(v, "MAX", g.session.best10, 1, "");
+                add_value(v, "MIN", g.session.low_sec10, 1, "");
+            }
         }
-        vo_strlcat(t, sizeof t, " MS");
-        add_line(v, t);
-    }
-    if (g.show_stats && g.hires && g.session.frames != 0) {
-        vo_strlcpy(t, sizeof t, "AVG ");
-        cat_fixed1(t, sizeof t, vo_stats_fps10(&g.session));
-        vo_strlcat(t, sizeof t, " 1% ");
-        cat_fixed1(t, sizeof t, vo_stats_low10(&g.session, 100UL));
-        vo_strlcat(t, sizeof t, " 0.1% ");
-        cat_fixed1(t, sizeof t, vo_stats_low10(&g.session, 1000UL));
-        add_line(v, t);
     }
     if (g.show_info) {
         vo_strlcpy(t, sizeof t, "GLIDE ");
@@ -451,8 +468,6 @@ static void note_frame_time(win_t *v)
         v->win_n++;
         v->win_us += us;
         full = vo_bench_frame(GetTickCount(), us);
-        if (t10 > v->win_worst10)
-            v->win_worst10 = t10;
         if (g.ab_vk != 0 && g.ab_last != AB_OFF && t10 < PAUSE_10) {
             ab_add(&g.ab_seg, us);
             ab_add(&g.ab_tot[g.ab_last], us);
@@ -471,15 +486,13 @@ static void update_window(win_t *v, DWORD now, DWORD el)
 
     if (g.hires && v->win_us != 0) {
         v->fps10 = vo_muldiv(v->win_n, 10000000UL, v->win_us);
-        v->frame10 = v->win_us / v->win_n / 100UL;
+        v->frame100 = v->win_us / v->win_n / 10UL;
     } else {
         v->fps10 = v->frames * 10000UL / el;
-        v->frame10 = el * 10UL / v->frames;
+        v->frame100 = el * 100UL / v->frames;
     }
     v->win_n = v->win_us = 0;
-    v->show_worst10 = v->win_worst10;
     v->frames = 0;
-    v->win_worst10 = 0;
     v->t0 = now;
     if (!g.cpu_mhz_logged) {        /* the speed takes two samples */
         vo_cpu_sample();
@@ -589,15 +602,13 @@ void vo_core_open(FxU32 w, FxU32 h, int buffers, int bytes_per_pixel,
         v->tex_top[i] = 0;
     v->frames = 0;
     v->fps10 = 0;
-    v->frame10 = 0;
-    v->show_worst10 = 0;
+    v->frame100 = 0;
     v->t0 = GetTickCount();
     v->fb_used = (unsigned long)w * h * (unsigned long)bytes_per_pixel *
                  (unsigned long)(buffers > 0 && buffers <= 8 ? buffers : 0);
     v->refresh_hz = refresh >= 0 && refresh < 9 ? hz[refresh] : 0;
     v->prev_ok = 0;
     v->win_n = v->win_us = 0;
-    v->win_worst10 = 0;
     v->nlines = 0;
     v->lock_failures = 0;
     v->lfb_ok = lfb_ok;
@@ -643,16 +654,16 @@ static void log_summary(void)
     vo_log_n("session skipped seconds: ", g.skip_ms / 1000UL);
     vo_log_n("session seconds: ", s->time.ms / 1000UL);
     vo_log_n("session frames: ", s->frames);
-    log_fixed("session fps average: ", vo_stats_fps10(s));
-    log_ms2("session frame ms average: ", vo_stats_frame_us(s));
+    log_fixed("session AVG FPS: ", vo_stats_fps10(s));
+    log_ms2("session FRAME ms average: ", vo_stats_frame_us(s));
     if (g.hires) {
-        log_fixed("session fps 1% low: ", vo_stats_low10(s, 100UL));
-        log_fixed("session fps 0.1% low: ", vo_stats_low10(s, 1000UL));
+        log_fixed("session 1% LOW FPS: ", vo_stats_low10(s, 100UL));
+        log_fixed("session 0.1% LOW FPS: ", vo_stats_low10(s, 1000UL));
         log_fixed("session worst frame ms: ", s->worst_us / 100UL);
     }
     if (s->seconds) {
-        log_fixed("session fps best second: ", s->best10);
-        log_fixed("session fps worst second: ", s->low_sec10);
+        log_fixed("session MAX FPS (best second): ", s->best10);
+        log_fixed("session MIN FPS (worst second): ", s->low_sec10);
     }
 }
 

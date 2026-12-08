@@ -41,7 +41,7 @@
 
 - **Very light:** proxies that forward every Glide call to the real DLL and draws 5×7 bitmap text in a corner of the screen just before each buffer swap, with Glide's own triangles. No C runtime, no FPU instructions in the proxy, no textures and no frame-buffer lock.
 - **Safe by design:** loads the real Glide DLL only by absolute path, never touches the network, only writes next to its own DLL (a size-limited log), validates every value of its INI, and if anything it needs is missing it falls back to a pure pass-through.
-- **What it shows:** FPS, average and worst frame time, real Glide version, card with its memory, SLI state or chip count and the board in use, resolution and refresh rate, texture and frame-buffer memory, system RAM.
+- **What it shows:** FPS, average frame time, real Glide version, card with its memory, SLI state or chip count and the board in use, resolution and refresh rate, texture and frame-buffer memory, system RAM.
 - **Verifiable releases:** deterministic zip packaging, `SHA256SUMS`, GitHub build-provenance attestation, immutable GitHub releases.
 
 How it works:
@@ -108,8 +108,8 @@ When the overlay is hidden it draws nothing at all.
 What each line means (only the first two are on by default; see [Performance impact](#performance-impact) before adding more):
 
 ```
-FPS 60.0                    frames per second, updated every half second
-FRAME 16.7 MAX 33.4 MS      average frame time and the worst frame of that half second
+FPS      60.0               frames per second, updated every half second
+FRAME   16.67 MS            average frame time of that half second
 GLIDE 2.56.0.459            version of the real Glide DLL
 2X VOODOO2 12MB SLI         card, memory of ONE board, SLI on/off ("2X" = two boards in SLI)
 1024X768 60HZ               resolution and refresh rate requested by the game
@@ -123,7 +123,7 @@ Notes:
 - **Texture "used" is an estimate:** the highest texture address the game has written, because Glide 2.x does not report real usage. **Frame buffer used is exact** (buffers × width × height × 2 bytes).
 - The processor model and its approximate speed go to `glideovl.log` and to benchmark summaries.
 - Times come from `QueryPerformanceCounter`, in microseconds. Without it, frame times fall back to millisecond-counted averages and the worst frame and A/B are not available.
-- **Worst frame** shows stutter that the FPS average hides.
+- With `[stats] show=1` there are also `AVG` (average FPS), `1% LOW`, `0.1%`, `MAX` and `MIN` (FPS of the best and worst second), all [since the session started](#session-statistics). The worst single frame is in the log and in benchmark summaries.
 - Session statistics are written to `glideovl.log` when the game closes ([details](#session-statistics)).
 
 If something looks wrong, open `glideovl.log` (next to the DLL). A healthy start looks like this:
@@ -146,10 +146,10 @@ A "missing" export is one that your card's driver does not have and another fami
 | What is on screen | Triangles per frame | Frame time, compared with not drawing |
 |---|---|---|
 | Nothing (measure only, or hidden with Alt + R) | 0 | reference (about 69 FPS) |
-| 3 lines | about 440 | about +0.3 ms (+2%) |
-| 9 lines | about 1500 | about +1.4 ms (+10%) |
+| 3 lines (earlier layout) | about 440 | about +0.3 ms (+2%) |
+| 9 lines (earlier layout) | about 1500 | about +1.4 ms (+10%) |
 
-**By default only 2 lines are shown** (FPS and frame time, about 270 triangles); that exact set has not been measured. Everything else is off: turning it on costs more. To measure a game without any drawing cost, hide the overlay with **Alt + R** (recording and statistics keep working, and only the `REC` indicator is drawn while recording).
+**By default only 2 lines are shown** (FPS and frame time, about 210 triangles); that exact set has not been measured. Everything else is off: turning it on costs more. To measure a game without any drawing cost, hide the overlay with **Alt + R** (recording and statistics keep working, and only the `REC` indicator is drawn while recording).
 
 The cost also depends on the scene: in heavy ones the time spent drawing the overlay has been seen to rise to several milliseconds, probably because the card is behind. Check your own game with the A/B mode.
 
@@ -178,7 +178,17 @@ Measured from `[stats] skip_seconds` (20 by default) after the first frame, to l
 
 Frames of one second or more (level loads, Alt+Tab) are left out. Frame times are kept in a fixed-size histogram (steps of 0.02 ms below 20 ms, 0.1 ms below 100 ms, 2 ms above), which bounds the precision of the lows. A session shorter than `skip_seconds` writes no statistics. Menus and loading screens count like the rest: to measure one stretch of a game, a [benchmark recording](#benchmark-recording) is the tool.
 
-`[stats] show=1` adds the line `AVG 59.8 1% 41.2 0.1% 33.0` to the overlay.
+`[stats] show=1` adds these figures to the overlay:
+
+```
+FPS      78.0
+AVG      90.4
+FRAME   11.06 MS
+1% LOW   60.8
+0.1%     44.2
+MAX     122.7
+MIN      64.8
+```
 
 ## Benchmark recording
 
@@ -241,7 +251,7 @@ All keys are optional. The file is read once, when the game starts.
 | `[output] benchmarks_dir` | `voodoo-osd\Benchmarks` | Where benchmarks are saved ([rules](#output-folders)) |
 | `[output] screenshots_dir` | `voodoo-osd\Screenshots` | Where screenshots are saved |
 | `[stats] skip_seconds` | `20` | Seconds ignored at the start by the [session statistics](#session-statistics), 0–600 |
-| `[stats] show` | `0` | `1` = overlay line with average, 1% low and 0.1% low |
+| `[stats] show` | `0` | `1` = overlay lines `AVG`, `1% LOW`, `0.1%`, `MAX` and `MIN` |
 | `[benchmark] key` · `alt` | `F11` · `1` | [Recording](#benchmark-recording) hotkey, as `hotkey_key` and `hotkey_alt`; `none` disables it |
 | `[benchmark] max_frames` | `100000` | Size of the recording buffer, 1000–500000 |
 | `[benchmark] max_files` | `100` | Recordings kept in the folder before new ones are refused, 1–999 |
