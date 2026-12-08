@@ -209,12 +209,13 @@ static void rect(int x0, int y0, int x1, int y1)
     p.tri(&quad[0], &quad[2], &quad[3]);
 }
 
-static void text(const vo_scene *s, int off, int w, int h, FxU32 rgb)
+/* Rectangles from..to-1 in one color. */
+static void text(const vo_scene *s, int from, int to, int off, int w, int h, FxU32 rgb)
 {
     int i;
 
     set_color(rgb, 255);
-    for (i = 0; i < s->n; i++) {
+    for (i = from; i < to; i++) {
         int x1 = s->r[i].x1 + off, y1 = s->r[i].y1 + off;
 
         rect(s->r[i].x0 + off, s->r[i].y0 + off, x1 < w ? x1 : w, y1 < h ? y1 : h);
@@ -245,9 +246,10 @@ void vo_glide_draw(const vo_scene *s, FxU32 w, FxU32 h)
         set_color(0x000000UL, VO_BG_ALPHA);
         rect(s->box.x0, s->box.y0, s->box.x1, s->box.y1);
     } else {
-        text(s, 1, (int)w, (int)h, 0x000000UL); /* shadow first, then the text */
+        text(s, 0, s->n, 1, (int)w, (int)h, 0x000000UL); /* shadow first */
     }
-    text(s, 0, (int)w, (int)h, s->rgb);
+    text(s, 0, s->nkey, 0, (int)w, (int)h, s->key_rgb);
+    text(s, s->nkey, s->n, 0, (int)w, (int)h, s->rgb);
 #ifdef VO_GLIDE3
     p.layout_set(saved_layout);
     p.set(saved_state);

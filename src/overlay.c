@@ -42,6 +42,7 @@ typedef struct {
     unsigned long frame100;    /* average frame time, 0.01 ms */
 
     char line[MAX_LINES][LINE_CHARS];
+    unsigned long keys[MAX_LINES];     /* which characters are names */
     int nlines;
     int lock_failures;
     vo_scene scene;            /* rebuilt with the text, drawn every frame */
@@ -109,34 +110,59 @@ static unsigned long bytes_to_tenths_mb(unsigned long b)
 
 /* ---- statistics text ---- */
 
-static void add_line(win_t *v, const char *s)
+/* The bits of 'len' characters (below 32) starting at 'from'. */
+static unsigned long name_bits(unsigned from, unsigned len)
 {
-    if (v->nlines < MAX_LINES)
+    return from + len < 32U ? ((1UL << len) - 1UL) << from : 0;
+}
+
+static unsigned length(const char *s)
+{
+    unsigned n = 0;
+
+    while (s[n] != '\0')
+        n++;
+    return n;
+}
+
+static void add_line(win_t *v, const char *s, unsigned long names)
+{
+    if (v->nlines < MAX_LINES) {
+        v->keys[v->nlines] = names;
         vo_strlcpy(v->line[v->nlines++], LINE_CHARS, s);
+    }
 }
 
 /* "LABEL  value": the label in a column of 7, the value right aligned in 6, so
  * the numbers line up. Spaces cost nothing to draw. */
-static void add_value(win_t *v, const char *label, unsigned long value, int decimals,
-                      const char *unit)
+static void add_pair(win_t *v, const char *label, const char *value, const char *unit)
 {
-    char t[LINE_CHARS], num[16];
+    char t[LINE_CHARS];
     unsigned n;
 
     vo_strlcpy(t, sizeof t, label);
-    for (n = 0; t[n] != '\0'; n++)
-        ;
-    while (n++ < 7)
+    for (n = length(t); n < 7; n++)
         vo_strlcat(t, sizeof t, " ");
+    for (n = length(value); n < 6; n++)
+        vo_strlcat(t, sizeof t, " ");
+    vo_strlcat(t, sizeof t, value);
+    vo_strlcat(t, sizeof t, unit);
+    add_line(v, t, name_bits(0, length(label)));
+}
+
+static void add_value(win_t *v, const char *label, unsigned long value, int decimals,
+                      const char *unit)
+{
+    char num[16];
+
     num[0] = '\0';
     vo_cat_dec(num, sizeof num, value, decimals);
-    for (n = 0; num[n] != '\0'; n++)
-        ;
-    while (n++ < 6)
-        vo_strlcat(t, sizeof t, " ");
-    vo_strlcat(t, sizeof t, num);
-    vo_strlcat(t, sizeof t, unit);
-    add_line(v, t);
+    add_pair(v, label, num, unit);
+}
+
+static void build_scene(win_t *v)
+{
+    vo_scene_build(&v->scene, v->line, v->keys, v->nlines, &g.style, (int)v->w, (int)v->h);
 }
 
 static void build_lines(win_t *v)
@@ -146,37 +172,31 @@ static void build_lines(win_t *v)
 
     v->nlines = 0;
     if (g.status[0] != '\0')
-        add_line(v, g.status);
+        add_line(v, g.status, name_bits(0, length(g.status)));
     if (!g.visible) {          /* hidden: only the recording indicator */
-        vo_scene_build(&v->scene, v->line, v->nlines, &g.style, (int)v->w, (int)v->h);
+        build_scene(v);
         return;
-    }
-    {
-        /* session figures, only with [stats] show and a precise clock */
-        int stats = g.show_stats && g.hires && g.session.frames != 0;
-
-        if (g.show_fps)
-            add_value(v, "FPS", v->fps10, 1, "");
-        if (stats)
-            add_value(v, "AVG", vo_stats_fps10(&g.session), 1, "");
-        if (g.show_frame)
-            add_value(v, "FRAME", v->frame100, 2, " MS");
-        if (stats) {
-            add_value(v, "1% LOW", vo_stats_low10(&g.session, 100UL), 1, "");
-            add_value(v, "0.1%", vo_stats_low10(&g.session, 1000UL), 1, "");
-            if (g.session.seconds) {
-                add_value(v, "MAX", g.session.best10, 1, "");
-                add_value(v, "MIN", g.session.low_sec10, 1, "");
-            }
-        }
     }
     if (g.show_info) {
         vo_strlcpy(t, sizeof t, "GLIDE ");
         vo_strlcat(t, sizeof t, g.version[0] != '\0' ? g.version : "?");
-        add_line(v, t);
+        add_line(v, t, name_bits(0, 5));
         vo_card_line(c, t, sizeof t);
         if (t[0] != '\0')
-            add_line(v, t);
+            add_line(v, t, 0);
+    }
+    if (g.show_fps)
+        add_value(v, "FPS", v->fps10, 1, "");
+    if (g.show_frame)
+        add_value(v, "FRAME", v->frame100, 2, " MS");
+    if (g.show_stats && g.hires) {     /* "--" until the skipped time is over */
+        if (g.session.frames != 0) {
+            add_value(v, "1% LOW", vo_stats_low10(&g.session, 100UL), 1, "");
+            add_value(v, "0.1%", vo_stats_low10(&g.session, 1000UL), 1, "");
+        } else {
+            add_pair(v, "1% LOW", "--", "");
+            add_pair(v, "0.1%", "--", "");
+        }
     }
     if (g.show_res && v->w != 0 && v->h != 0) {
         vo_strlcpy(t, sizeof t, "");
@@ -188,17 +208,17 @@ static void build_lines(win_t *v)
             cat_u(t, sizeof t, (unsigned long)v->refresh_hz);
             vo_strlcat(t, sizeof t, "HZ");
         }
-        add_line(v, t);
+        add_line(v, t, 0);
     }
     if (g.show_mem) {
         int fb = c->fb_mb, tex = c->tex_mb, i;
-        unsigned long used = 0;
+        unsigned long used = 0, names = name_bits(0, 3);
         /* in SLI each board renders alternate scan lines: half of the buffers each */
         unsigned long fb_used = c->sli ? (v->fb_used + 1UL) / 2UL : v->fb_used;
 
         for (i = 0; i < VO_TMUS; i++)
             used += v->tex_top[i];
-        vo_strlcpy(t, sizeof t, "TEX ");
+        vo_strlcpy(t, sizeof t, "MEM ");
         cat_fixed1(t, sizeof t, bytes_to_tenths_mb(used));
         if (tex > 0) {
             vo_strlcat(t, sizeof t, "/");
@@ -206,6 +226,7 @@ static void build_lines(win_t *v)
         }
         vo_strlcat(t, sizeof t, "MB");
         if (v->fb_used > 0 || fb > 0) {
+            names |= name_bits(length(t) + 1U, 2);
             vo_strlcat(t, sizeof t, " FB ");
             cat_fixed1(t, sizeof t, bytes_to_tenths_mb(fb_used));
             if (fb > 0) {
@@ -214,7 +235,7 @@ static void build_lines(win_t *v)
             }
             vo_strlcat(t, sizeof t, "MB");
         }
-        add_line(v, t);
+        add_line(v, t, names);
     }
     if (g.show_ram && g.ram_total_mb != 0) {
         vo_strlcpy(t, sizeof t, "RAM ");
@@ -222,9 +243,9 @@ static void build_lines(win_t *v)
         vo_strlcat(t, sizeof t, "/");
         cat_u(t, sizeof t, g.ram_total_mb);
         vo_strlcat(t, sizeof t, "MB");
-        add_line(v, t);
+        add_line(v, t, name_bits(0, 3));
     }
-    vo_scene_build(&v->scene, v->line, v->nlines, &g.style, (int)v->w, (int)v->h);
+    build_scene(v);
 }
 
 /* ---- drawing ---- */
@@ -808,6 +829,13 @@ static void read_style(const char *ini)
     static const FxU32 rgb[] = {
         0xFFFFFFUL, 0x00FF00UL, 0xFFFF00UL, 0x00FFFFUL, 0xFF8000UL, 0xFF00FFUL
     };
+    /* "3dfx" is the orange of the logo; gamma brightens it on screen */
+    static const char *const key_colors[] = {
+        "3dfx", "white", "green", "yellow", "cyan", "orange", "magenta"
+    };
+    static const FxU32 key_rgb[] = {
+        0xFF7800UL, 0xFFFFFFUL, 0x00FF00UL, 0xFFFF00UL, 0x00FFFFUL, 0xFF8000UL, 0xFF00FFUL
+    };
     UINT v;
 
     v = GetPrivateProfileIntA("overlay", "size", 0, ini);
@@ -818,6 +846,7 @@ static void read_style(const char *ini)
     if (v > 64)
         vo_log("overlay: margin out of range (0..64), using 2");
     g.style.rgb = rgb[read_choice(ini, "color", colors, 6)];
+    g.style.key_rgb = key_rgb[read_choice(ini, "label_color", key_colors, 7)];
     g.style.background = GetPrivateProfileIntA("overlay", "background", 1, ini) != 0;
 }
 
@@ -840,10 +869,10 @@ int vo_core_config(const char *ini)
     }
     read_style(ini);
     g.show_fps = GetPrivateProfileIntA("overlay", "fps", 1, ini) != 0;
-    g.show_frame = GetPrivateProfileIntA("overlay", "frametime", 1, ini) != 0;
-    g.show_info = GetPrivateProfileIntA("overlay", "info", 0, ini) != 0;
+    g.show_frame = GetPrivateProfileIntA("overlay", "frametime", 0, ini) != 0;
+    g.show_info = GetPrivateProfileIntA("overlay", "info", 1, ini) != 0;
     g.show_res = GetPrivateProfileIntA("overlay", "resolution", 0, ini) != 0;
-    g.show_mem = GetPrivateProfileIntA("overlay", "memory", 0, ini) != 0;
+    g.show_mem = GetPrivateProfileIntA("overlay", "memory", 1, ini) != 0;
     g.show_ram = GetPrivateProfileIntA("overlay", "ram", 0, ini) != 0;
     g.visible = GetPrivateProfileIntA("overlay", "start_visible", 1, ini) != 0;
 
@@ -861,7 +890,7 @@ int vo_core_config(const char *ini)
     }
     g.ab_last = AB_OFF;
     g.ab_seg_mode = AB_OFF;
-    g.show_stats = GetPrivateProfileIntA("stats", "show", 0, ini) != 0;
+    g.show_stats = GetPrivateProfileIntA("stats", "show", 1, ini) != 0;
     {
         UINT skip = GetPrivateProfileIntA("stats", "skip_seconds", 20, ini);
 

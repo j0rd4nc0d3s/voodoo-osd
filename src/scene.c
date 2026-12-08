@@ -72,17 +72,19 @@ static void add_glyph(vo_scene *s, const unsigned char *gl, int first_col,
 
 /* const would reject the callers' char[][N] in C. */
 /* cppcheck-suppress constParameter */
-void vo_scene_build(vo_scene *s, char lines[][VO_LINE_CHARS], int n,
+void vo_scene_build(vo_scene *s, char lines[][VO_LINE_CHARS], const unsigned long *keys, int n,
                     const vo_style *st, int w, int h)
 {
     int pct = st->size != 0 ? st->size : vo_auto_size(h);
     int pad = st->background ? 2 * pct / 100 : 0;
     int shadow = st->background ? 0 : 1;
-    int chars = 0, bw, bh, x, y, i, ci;
+    int chars = 0, bw, bh, x, y, i, ci, pass;
 
     s->n = 0;
     s->background = st->background;
     s->rgb = st->rgb;
+    s->key_rgb = st->key_rgb;
+    s->nkey = 0;
     for (i = 0; i < n; i++) {
         for (ci = 0; ci < VO_LINE_CHARS && lines[i][ci] != '\0'; ci++)
             ;
@@ -110,16 +112,25 @@ void vo_scene_build(vo_scene *s, char lines[][VO_LINE_CHARS], int n,
     s->box.y1 = (short)(y + bh < h ? y + bh : h);
     x += pad;
     y += pad;
-    for (i = 0; i < n; i++) {
-        for (ci = 0; ci < VO_LINE_CHARS && lines[i][ci] != '\0'; ci++) {
-            unsigned char ch = (unsigned char)lines[i][ci];
+    for (pass = 0; pass < 2; pass++) {      /* the names first, then the values */
+        for (i = 0; i < n; i++) {
+            unsigned long names = keys != 0 ? keys[i] : 0;
 
-            if (ch >= 'a' && ch <= 'z')
-                ch = (unsigned char)(ch - 'a' + 'A');
-            if (ch < 0x20 || ch > 0x5F)
-                ch = '?';
-            add_glyph(s, vo_font5x7[ch - 0x20], ci * 6, x, y + i * 9 * pct / 100,
-                      pct, w, h);
+            for (ci = 0; ci < VO_LINE_CHARS && lines[i][ci] != '\0'; ci++) {
+                unsigned char ch = (unsigned char)lines[i][ci];
+                int is_name = ci < 32 && ((names >> ci) & 1UL) != 0;
+
+                if (is_name != (pass == 0))
+                    continue;
+                if (ch >= 'a' && ch <= 'z')
+                    ch = (unsigned char)(ch - 'a' + 'A');
+                if (ch < 0x20 || ch > 0x5F)
+                    ch = '?';
+                add_glyph(s, vo_font5x7[ch - 0x20], ci * 6, x, y + i * 9 * pct / 100,
+                          pct, w, h);
+            }
         }
+        if (pass == 0)
+            s->nkey = s->n;
     }
 }
