@@ -121,6 +121,7 @@ Notes:
 
 - **SLI:** textures are duplicated on both boards, so the texture total is that of one board (8 MB on a 12 MB Voodoo2). The frame buffer is split between the boards, so each one holds half of it.
 - **Texture "used" is an estimate:** the highest texture address the game has written, because Glide 2.x does not report real usage. **Frame buffer used is exact** (buffers × width × height × 2 bytes).
+- The processor model and its approximate speed go to `glideovl.log` and to benchmark summaries.
 - Times come from `QueryPerformanceCounter`, in microseconds. Without it, frame times fall back to millisecond-counted averages and the worst frame and A/B are not available.
 - **Worst frame** shows stutter that the FPS average hides.
 - Session statistics are written to `glideovl.log` when the game closes ([details](#session-statistics)).
@@ -186,7 +187,7 @@ Press **Alt + F11**: `REC IN 2` counts down (so the key press itself is not meas
 Two files appear in the [benchmarks folder](#output-folders), then `BENCH SAVED` (or `BENCH NOT SAVED`; `glideovl.log` says why):
 
 - `<game>_<date>_<time>_frametimes.csv`, in the format of Fraps: `Frame, Time (ms)`, with the time accumulated since the start;
-- `<game>_<date>_<time>_summary.txt`: game, Glide, card, resolution, Windows version, duration, frames, averages, 1% and 0.1% lows, best and worst second.
+- `<game>_<date>_<time>_summary.txt`: game, Glide, card, resolution, processor, Windows version, duration, frames, averages, 1% and 0.1% lows, best and worst second.
 
 Frame times are kept in memory while recording and written at the end, so the disk does not disturb the run; the game pauses briefly while they are written. Frames of a second or more (loads) stay in the CSV but are left out of the averages and lows.
 

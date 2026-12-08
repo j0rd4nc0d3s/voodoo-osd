@@ -7,6 +7,7 @@
 #include "vo_out.h"
 #include "vo_stats.h"
 #include "vo_bench.h"
+#include "vo_cpu.h"
 
 #define MAX_LINES 12
 #define LINE_CHARS VO_LINE_CHARS
@@ -53,6 +54,7 @@ static struct {
     int renderer;              /* R_GLIDE or R_LFB once initialised */
     vo_style style;            /* size, corner, margin, background, color */
     int show_fps, show_frame, show_info, show_res, show_mem, show_ram;
+    int cpu_mhz_logged;
 
     /* hotkey (polled at most every 30 ms), e.g. Alt+R */
     int visible;
@@ -394,6 +396,12 @@ static void bench_info(const win_t *v, vo_bench_info *i)
         cat_u(i->mode, sizeof i->mode, (unsigned long)v->refresh_hz);
         vo_strlcat(i->mode, sizeof i->mode, "HZ");
     }
+    vo_strlcpy(i->cpu, sizeof i->cpu, vo_cpu_model());
+    if (vo_cpu_mhz() != 0) {
+        vo_strlcat(i->cpu, sizeof i->cpu, ", about ");
+        cat_u(i->cpu, sizeof i->cpu, vo_cpu_mhz());
+        vo_strlcat(i->cpu, sizeof i->cpu, " MHz");
+    }
 }
 
 /* Writing the files takes a while: the frame that contains it is not measured. */
@@ -473,6 +481,13 @@ static void update_window(win_t *v, DWORD now, DWORD el)
     v->frames = 0;
     v->win_worst10 = 0;
     v->t0 = now;
+    if (!g.cpu_mhz_logged) {        /* the speed takes two samples */
+        vo_cpu_sample();
+        if (vo_cpu_mhz() != 0) {
+            g.cpu_mhz_logged = 1;
+            vo_log_n("cpu: MHz, about ", vo_cpu_mhz());
+        }
+    }
     if (g.show_ram) {
         ms.dwLength = sizeof ms;
         GlobalMemoryStatus(&ms);
@@ -867,6 +882,8 @@ int vo_core_renderer(const char *ini)
     vo_log_s("overlay: renderer ", g.renderer == R_GLIDE ? "glide" : "lfb");
     g.active = 1;
     vo_out_init(ini);
+    vo_cpu_init();
+    vo_log_s("cpu: ", vo_cpu_model());
     if (g.bench_vk != 0 && !vo_bench_init(ini))
         g.bench_vk = 0;
     return 1;

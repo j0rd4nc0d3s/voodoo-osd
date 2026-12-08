@@ -192,6 +192,7 @@ static void write_summary(void)
     put_line("Glide: ", b.info.glide);
     put_line("Card: ", b.info.card);
     put_line("Resolution: ", b.info.mode);
+    put_line("CPU: ", b.info.cpu);
     put_os();
     put_num("Duration (s): ", b.time.ms, 3);
     put_num("Frames: ", b.n, 0);

@@ -13,6 +13,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Processor model and approximate speed in `glideovl.log` and in benchmark summaries.
 - Benchmark recording (Alt+F11, `[benchmark]` in `glideovl.ini`): a Fraps style frame time CSV and a text summary, with an on-screen countdown and `REC` indicator.
 - Session statistics in `glideovl.log`: average FPS and frame time, 1% and 0.1% lows, best and worst second. `[stats] skip_seconds` leaves out intros and `show=1` puts a summary line on screen.
 - Frame times and FPS now come from `QueryPerformanceCounter` in microseconds.
