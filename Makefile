@@ -31,10 +31,10 @@ G3 := $(B)/g3
 CFLAGS := -zq -bt=nt -$(CPU) -ox -s -zl -wx -we '-dVO_VERSION="$(VERSION)"' -i=include -i=$(WATCOM)/h -i=$(WATCOM)/h/nt
 CFLAGS2 := $(CFLAGS) -i=third_party/glide2x/sst1
 CFLAGS3 := $(CFLAGS) -dVO_GLIDE3 -i=third_party/glide3x/h5
-COMMON := proxy log str path layer output clock font scene render_glide render_lfb overlay card pci
+COMMON := proxy log str path layer output clock stats font scene render_glide render_lfb overlay card pci
 OBJS2 := $(COMMON:%=$(G2)/%.obj) $(G2)/api2.obj $(G2)/exports_gen.obj $(G2)/stubs.obj
 OBJS3 := $(COMMON:%=$(G3)/%.obj) $(G3)/api3.obj $(G3)/exports_gen.obj $(G3)/stubs.obj
-HEADERS := include/vo.h include/vo_draw.h include/vo_core.h include/vo_card.h include/vo_out.h include/vo_clock.h
+HEADERS := include/vo.h include/vo_draw.h include/vo_core.h include/vo_card.h include/vo_out.h include/vo_clock.h include/vo_stats.h
 
 .PHONY: all dist clean test
 
@@ -99,12 +99,14 @@ dist: all
 # Host-side unit tests of the overlay logic (fake Glide, no Windows needed).
 test: third_party/glide2x/sst1/glide.h
 	mkdir -p build/test
-	$(HOSTCC) -std=gnu99 -Wall -Wextra -Werror -g -fsanitize=address,undefined -Itests/stubs -Iinclude -Ithird_party/glide2x/sst1 tests/overlay_test.c src/clock.c src/str.c src/font.c src/scene.c src/render_glide.c src/render_lfb.c src/card.c -o build/test/overlay_test
+	$(HOSTCC) -std=gnu99 -Wall -Wextra -Werror -g -fsanitize=address,undefined -Itests/stubs -Iinclude -Ithird_party/glide2x/sst1 tests/overlay_test.c src/stats.c src/clock.c src/str.c src/font.c src/scene.c src/render_glide.c src/render_lfb.c src/card.c -o build/test/overlay_test
 	build/test/overlay_test
 	$(HOSTCC) -std=gnu99 -Wall -Wextra -Werror -g -fsanitize=address,undefined -Itests/stubs -Iinclude tests/card_test.c src/card.c src/str.c -o build/test/card_test
 	build/test/card_test
 	$(HOSTCC) -std=gnu99 -Wall -Wextra -Werror -g -fsanitize=address,undefined -Itests/stubs -Iinclude tests/output_test.c src/output.c src/path.c src/str.c -o build/test/output_test
 	build/test/output_test
+	$(HOSTCC) -std=gnu99 -Wall -Wextra -Werror -g -fsanitize=address,undefined -Itests/stubs -Iinclude tests/stats_test.c src/stats.c -o build/test/stats_test
+	build/test/stats_test
 
 clean:
 	rm -rf build dist

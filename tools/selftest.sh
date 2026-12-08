@@ -186,7 +186,7 @@ drawn_with() {
         n=$(stat_of swap)
         stat_is setstate "$((${g:-0} - 2 * ${n:-0}))"
         v=$(stat_of max_triangles_per_frame)
-        [ "${v:-99999}" -le 4096 ] || fail "$v triangles in one frame, the limit is 4096"
+        [ "${v:-99999}" -le 6144 ] || fail "$v triangles in one frame, the limit is 6144"
     else
         stat_gt0 lock
         stat_is unlock "$(stat_of lock)"
@@ -311,11 +311,17 @@ cost_between 2.0 6.0
 same_image "bg-lfb-sli0.bmp"
 
 # CPU and wait: the fake game does almost nothing, the fake swap takes 10 ms
-run_game cpu-wait "" SELFTEST_FRAMES=300 FAKEGLIDE_SWAP_US=10000
+run_game cpu-wait '[stats]\r\nskip_seconds=0\r\nshow=1\r\n' SELFTEST_FRAMES=300 FAKEGLIDE_SWAP_US=10000
 v=$(tr -d '\r' < "$dir/glideovl.log" | sed -n 's/^session swap wait ms average: //p')
 awk -v v="${v:-0}" 'BEGIN { exit !(v >= 9.5 && v <= 16) }' || fail "swap wait '$v' ms, expected ~10"
 v=$(tr -d '\r' < "$dir/glideovl.log" | sed -n 's/^session cpu ms average: //p')
 awk -v v="${v:-99}" 'BEGIN { exit !(v >= 0 && v <= 5) }' || fail "cpu time '$v' ms, expected ~0"
+
+for line in "session fps average: " "session fps 1% low: " "session fps 0.1% low: " \
+    "session fps best second: " "session fps worst second: "; do
+    log_has "$line"
+done
+stat_is pixels_elsewhere 0
 
 # without Shift+1 the log says nothing about A/B
 # shellcheck disable=SC2086

@@ -5,14 +5,14 @@
  * A/B mode (Shift+1) switches between drawing and only measuring; see "A/B" below. */
 #include "vo_core.h"
 #include "vo_out.h"
-#include "vo_clock.h"
+#include "vo_stats.h"
 
-#define MAX_LINES 8
+#define MAX_LINES 12
 #define LINE_CHARS VO_LINE_CHARS
 #define UPDATE_MS 500UL
 #define MAX_LOCK_FAILURES 3
-#define PAUSE_10 10000UL       /* A/B and CPU/wait ignore gaps of 1 s or more (loads, Alt+Tab) */
-#define PAUSE_US 1000000UL
+#define PAUSE_10 10000UL       /* A/B ignores gaps of 1 s or more (loads, Alt+Tab) */
+#define MAX_SKIP_S 600U
 
 enum { R_AUTO, R_GLIDE, R_LFB };
 
@@ -21,10 +21,6 @@ enum { AB_OFF = -1, AB_MEASURE = 0, AB_DRAWN = 1 };  /* what a frame did */
 typedef struct {
     unsigned long frames, ms, us, worst10;      /* us: remainder below 1 ms */
 } ab_acc_t;
-
-typedef struct {
-    unsigned long ms, us;      /* a total that does not wrap; us < 1000 */
-} total_t;
 
 typedef struct {
     int open;
@@ -84,14 +80,17 @@ static struct {
 
     int hires;                 /* the clock resolves microseconds */
 
+    /* session statistics, from skip_ms after the first frame */
+    int show_stats;
+    unsigned long skip_ms;
+    DWORD first_tick;
+    int started, counting;
+    vo_stats session;
     unsigned long split_frames;
-    total_t cpu_total, wait_total;
+    vo_total cpu_total, wait_total;
+    unsigned long logged_frames;   /* in the last summary written */
 
     unsigned long ram_total_mb, ram_used_mb;
-
-    /* session summary for the log */
-    unsigned long tot_frames, tot_ms, fps_min10, fps_max10, worst_all10;
-    int summarized;
 
     char version[24];
 
@@ -161,6 +160,15 @@ static void build_lines(win_t *v)
         vo_strlcat(t, sizeof t, " WAIT ");
         cat_fixed1(t, sizeof t, v->wait10 > 99999UL ? 99999UL : v->wait10);
         vo_strlcat(t, sizeof t, " MS");
+        add_line(v, t);
+    }
+    if (g.show_stats && g.hires && g.session.frames != 0) {
+        vo_strlcpy(t, sizeof t, "AVG ");
+        cat_fixed1(t, sizeof t, vo_stats_fps10(&g.session));
+        vo_strlcat(t, sizeof t, " 1% ");
+        cat_fixed1(t, sizeof t, vo_stats_low10(&g.session, 100UL));
+        vo_strlcat(t, sizeof t, " 0.1% ");
+        cat_fixed1(t, sizeof t, vo_stats_low10(&g.session, 1000UL));
         add_line(v, t);
     }
     if (g.show_info) {
@@ -261,13 +269,6 @@ static unsigned long ab_avg_us(const ab_acc_t *a)
 static void ab_reset(ab_acc_t *a)
 {
     a->frames = a->ms = a->us = a->worst10 = 0;
-}
-
-static void total_add(total_t *t, unsigned long us)     /* us below 4000 s */
-{
-    t->us += us;
-    t->ms += t->us / 1000UL;
-    t->us %= 1000UL;
 }
 
 static void ab_add(ab_acc_t *a, unsigned long us)
@@ -414,6 +415,8 @@ static void note_frame_time(win_t *v)
         unsigned long us = vo_clock_us(now - v->prev);
         unsigned long t10 = us / 100UL;
 
+        if (g.counting)
+            vo_stats_add(&g.session, us);
         v->win_n++;
         v->win_us += us;
         if (t10 > v->win_worst10)
@@ -447,10 +450,10 @@ void vo_core_swapped(void)
     v->win_pairs++;
     v->win_cpu += v->cpu_us;
     v->win_wait += wait;
-    if (v->cpu_us < PAUSE_US && wait < PAUSE_US) {
+    if (g.counting && v->cpu_us < VO_PAUSE_US && wait < VO_PAUSE_US) {
         g.split_frames++;
-        total_add(&g.cpu_total, v->cpu_us);
-        total_add(&g.wait_total, wait);
+        vo_total_add(&g.cpu_total, v->cpu_us);
+        vo_total_add(&g.wait_total, wait);
     }
 }
 
@@ -474,14 +477,6 @@ static void update_window(win_t *v, DWORD now, DWORD el)
     v->win_n = v->win_us = 0;
     v->win_pairs = v->win_cpu = v->win_wait = 0;
     v->show_worst10 = v->win_worst10;
-    if (v->fps10 < g.fps_min10)
-        g.fps_min10 = v->fps10;
-    if (v->fps10 > g.fps_max10)
-        g.fps_max10 = v->fps10;
-    if (v->win_worst10 > g.worst_all10)
-        g.worst_all10 = v->win_worst10;
-    g.tot_frames += v->frames;
-    g.tot_ms += el;
     v->frames = 0;
     v->win_worst10 = 0;
     v->t0 = now;
@@ -512,7 +507,14 @@ void vo_core_swap(int interval)
     now = GetTickCount();
     el = now - v->t0;
     v->frames++;
+    if (!g.started) {
+        g.started = 1;
+        g.first_tick = now;
+    }
+    /* the frame that ends here counts if it began after the skipped time */
     note_frame_time(v);
+    if (!g.counting && now - g.first_tick >= g.skip_ms)
+        g.counting = 1;
     poll_hotkeys(now);
     if (el >= UPDATE_MS)
         update_window(v, now, el);
@@ -609,38 +611,43 @@ static void log_fixed(const char *msg, unsigned long v10)
 }
 
 /* Average of a total over the split frames, in ms with two decimals. */
-static void log_ms2(const char *msg, const total_t *total)
+static void log_ms2(const char *msg, unsigned long us)
 {
     char t[LINE_CHARS];
-    unsigned long us = vo_muldiv(total->ms, 1000UL, g.split_frames);
 
     t[0] = '\0';
     cat_fixed2(t, sizeof t, (us + 5UL) / 10UL);
     vo_log_s(msg, t);
 }
 
-/* Written once per session: a few integer divisions and three log lines. */
+/* Totals since the skipped time, written when a window closes. A later one
+ * (the game reopened) replaces it, so the last in the log is the session's. */
 static void log_summary(void)
 {
-    unsigned long f = g.tot_frames, m = g.tot_ms;
+    const vo_stats *s = &g.session;
 
-    if (g.summarized || f == 0 || m < 1000UL)
+    if (s->frames == 0 || s->frames == g.logged_frames)
         return;
-    g.summarized = 1;
-    vo_log_n("session seconds: ", m / 1000UL);
-    vo_log_n("session frames: ", f);
-    while (f > 400000UL) {      /* keep f * 10000 inside 32 bits, no 64-bit math */
-        f /= 2;
-        m /= 2;
+    g.logged_frames = s->frames;
+    vo_log_n("session skipped seconds: ", g.skip_ms / 1000UL);
+    vo_log_n("session seconds: ", s->time.ms / 1000UL);
+    vo_log_n("session frames: ", s->frames);
+    log_fixed("session fps average: ", vo_stats_fps10(s));
+    log_ms2("session frame ms average: ", vo_stats_frame_us(s));
+    if (g.hires) {
+        log_fixed("session fps 1% low: ", vo_stats_low10(s, 100UL));
+        log_fixed("session fps 0.1% low: ", vo_stats_low10(s, 1000UL));
+        log_fixed("session worst frame ms: ", s->worst_us / 100UL);
     }
-    log_fixed("session fps average: ", f * 10000UL / m);
-    log_fixed("session fps min (500 ms window): ", g.fps_min10);
-    log_fixed("session fps max (500 ms window): ", g.fps_max10);
-    if (g.hires)
-        log_fixed("session worst frame ms: ", g.worst_all10);
+    if (s->seconds) {
+        log_fixed("session fps best second: ", s->best10);
+        log_fixed("session fps worst second: ", s->low_sec10);
+    }
     if (g.split_frames != 0) {
-        log_ms2("session cpu ms average: ", &g.cpu_total);
-        log_ms2("session swap wait ms average: ", &g.wait_total);
+        log_ms2("session cpu ms average: ",
+                vo_muldiv(g.cpu_total.ms, 1000UL, g.split_frames));
+        log_ms2("session swap wait ms average: ",
+                vo_muldiv(g.wait_total.ms, 1000UL, g.split_frames));
     }
 }
 
@@ -827,7 +834,16 @@ int vo_core_config(const char *ini)
     }
     g.ab_last = AB_OFF;
     g.ab_seg_mode = AB_OFF;
-    g.fps_min10 = 0xFFFFFFFFUL;
+    g.show_stats = GetPrivateProfileIntA("stats", "show", 0, ini) != 0;
+    {
+        UINT skip = GetPrivateProfileIntA("stats", "skip_seconds", 20, ini);
+
+        if (skip > MAX_SKIP_S) {
+            vo_log("stats: skip_seconds out of range (0..600), using 20");
+            skip = 20;
+        }
+        g.skip_ms = skip * 1000UL;
+    }
     g.hires = vo_clock_init();
     if (!g.hires) {
         vo_log("overlay: no high-resolution timer; worst frame, CPU/wait and A/B disabled");

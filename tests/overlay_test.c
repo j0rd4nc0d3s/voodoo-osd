@@ -18,8 +18,12 @@ DWORD GetEnvironmentVariableA(const char *n, char *o, DWORD s) { (void)n; (void)
 static DWORD fake_tick;
 DWORD GetTickCount(void) { return fake_tick; }
 static int ini_margin = -1000;      /* -1000 = not in the INI */
+static int ini_skip = 0, ini_show_stats = 0;
 UINT GetPrivateProfileIntA(const char *s, const char *k, int d, const char *f)
-{ (void)s; (void)f; return (UINT)(!strcmp(k, "margin") && ini_margin != -1000 ? ini_margin : d); }
+{ (void)f;
+  if (!strcmp(s, "stats") && !strcmp(k, "skip_seconds")) return (UINT)ini_skip;
+  if (!strcmp(s, "stats") && !strcmp(k, "show")) return (UINT)ini_show_stats;
+  return (UINT)(!strcmp(k, "margin") && ini_margin != -1000 ? ini_margin : d); }
 DWORD GetFileVersionInfoSizeA(LPSTR p, DWORD *h) { (void)p; (void)h; return 100; }
 BOOL GetFileVersionInfoA(LPSTR p, DWORD a, DWORD b, void *buf)
 {
@@ -339,6 +343,7 @@ static void test_renderers(void)
     /* the longest lines the overlay can really build */
     static const char *const worst[] = {
         "FPS 9999.9", "FRAME 9999.9 MAX 9999.9 MS", "CPU 9999.9 WAIT 9999.9 MS",
+        "AVG 9999.9 1% 9999.9 0.1% 9999.9",
         "GLIDE 8888.8888.8888.888",
         "2X VOODOO RUSH 88MB SLI OFF", "1600X1200 120HZ", "TEX 88.8/88MB FB 88.8/88MB",
         "RAM 8888/8888MB" };
@@ -370,7 +375,7 @@ static void test_renderers(void)
     memset(full, 0, sizeof full);
     for (i = 0; i < (int)(sizeof worst / sizeof worst[0]); i++)
         strncpy(full[i], worst[i], LINE_CHARS - 1);
-    vo_scene_build(&sc, full, 8, &plain, 640, 480);
+    vo_scene_build(&sc, full, 9, &plain, 640, 480);
     CHECK(sc.n > 100 && sc.n < VO_MAX_RECTS);
     for (i = 0; i < MAX_LINES; i++)         /* an impossible screen full of '#' */
         memset(full[i], '#', LINE_CHARS - 1);
@@ -460,6 +465,38 @@ static void test_cpu_wait(void)
     CHECK(count("session cpu ms") == 0);
     qpc_freq = 1000000;
     swap_cost_ms = 0;
+}
+
+/* The first 2 s (logos) are not measured; the line is optional. */
+static void test_session(void)
+{
+    ini_skip = 2;
+    ini_show_stats = 1;
+    restart("lfb", NULL, NULL);
+    CHECK(((fn_winopen)hook("_grSstWinOpen@28"))(0, 0, 0, 0, 0, 2, 1) == 1);
+    run_frames(20, 100);                      /* 2 s of intro at 10 FPS */
+    CHECK(g.session.frames == 0);
+    run_frames(300, 10);                      /* 3 s at 100 FPS */
+    run_frames(4, 50);
+    run_frames(60, 10);
+    build_lines(&g.win[0]);
+    CHECK(strcmp(g.win[0].line[3], "AVG 95.6 1% 19.9 0.1% 19.9") == 0);
+    ((fn_void)hook("_grSstWinClose@0"))();
+    CHECK(count("session skipped seconds: 2") == 1);
+    CHECK(count("session frames: 354") == 1);
+    CHECK(count("session fps average: 95.6") == 1);
+    CHECK(count("session frame ms average: 10.45") == 1);
+    CHECK(count("session fps 1% low: 19.9") == 1);
+    CHECK(count("session worst frame ms: 50.0") == 1);
+    CHECK(count("session fps best second: 100.0") == 1);
+    vo_overlay_shutdown();                    /* nothing new: not written twice */
+    CHECK(count("session frames: ") == 1);
+
+    ini_skip = 100000;                        /* out of range */
+    ini_show_stats = 0;
+    restart("lfb", NULL, NULL);
+    CHECK(g.skip_ms == 20000 && count("skip_seconds out of range") == 1);
+    ini_skip = 0;
 }
 
 int main(void)
@@ -597,6 +634,7 @@ int main(void)
     test_boards();
     test_clock();
     test_cpu_wait();
+    test_session();
     printf(failed ? "%d FAILED\n" : "all overlay tests passed\n", failed);
     return failed != 0;
 }

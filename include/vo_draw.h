@@ -9,9 +9,9 @@
 #define VO_LINE_CHARS 40
 
 /* Upper bound of text rectangles per frame. With the shadow each one is drawn
- * twice, as two triangles: at most 4 * VO_MAX_RECTS = 4096 triangles per frame.
+ * twice, as two triangles: at most 4 * VO_MAX_RECTS = 6144 triangles per frame.
  * With the background there is no shadow: 2 * VO_MAX_RECTS + 2. */
-#define VO_MAX_RECTS 1024
+#define VO_MAX_RECTS 1536
 
 /* Screen pixels, origin top left, x1/y1 excluded. */
 typedef struct {
