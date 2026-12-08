@@ -27,7 +27,7 @@ Reporters are credited in the advisory unless they prefer otherwise.
 The DLL is loaded **inside the process of a game**, so anything that lets an attacker run code or crash that process is in scope. In particular:
 
 - Memory-safety bugs (buffer overflows, integer overflows, use after free) in the proxy, including in Glide call forwarding and overlay drawing.
-- DLL loading: loading the real `glide2x.dll` from an unintended location (search-path or current-directory hijacking).
+- DLL loading: loading the real `glide2x.dll` / `glide3x.dll` from an unintended location (search-path or current-directory hijacking).
 - Parsing of `glideovl.ini`: unbounded lengths, invalid ranges, malicious paths.
 - Log file handling (unbounded growth, writing outside the DLL folder).
 - Integrity of release artifacts (checksums, attestations, workflow supply chain).
