@@ -7,7 +7,7 @@ Thanks for your interest! By participating you agree to the [Code of Conduct](CO
 The DLL is built with **Open Watcom 2.0** from Linux or WSL (cross-compiling to Win32).
 
 1. Install Open Watcom 2.0 and set `WATCOM` and `PATH` (`$WATCOM/binl64` on 64-bit Linux). You also need `make` and `awk`. CI uses the pinned installer in `.github/actions/setup-toolchain`, which you can mirror locally.
-2. Fetch the Glide 2.x headers (not stored in the repo): `tools/fetch-glide-headers.sh`
+2. Fetch the Glide headers (not stored in the repo): `tools/fetch-glide-headers.sh`
 3. Build:
 
    ```sh
@@ -20,7 +20,7 @@ The DLL is built with **Open Watcom 2.0** from Linux or WSL (cross-compiling to 
 
 ## Self-test with a fake Glide (no 3dfx hardware)
 
-`tools/selftest.sh` runs the proxy end to end under Wine: `selftest/` holds a **fake** `glide2x.dll` of our own (all exports of `src/exports.lst`, an in-memory 640x480 or 1024x768 frame buffer, the render state and a rasterizer for the overlay's triangles, call counters, a simulated Voodoo2 12 MB with or without SLI) and a minimal test game. It checks that the log starts well, that every export is forwarded, that both renderers draw the same picture with either origin, that the Glide state is identical after every swap, that the text lands in the chosen corner at the chosen size (compared with the images in `selftest/reference/`) and that `enabled=0` is a pure pass-through.
+`tools/selftest.sh` runs the proxies end to end under Wine: `selftest/` holds **fake** `glide2x.dll` and `glide3x.dll` of our own (an in-memory frame buffer, the render state and a rasterizer for the overlay's triangles, call counters) and a minimal test game. One fake is built per family export list, simulating that card; a wrapper variant drives the Glide 3 one. It checks the log, forwarding and stubs, that both renderers draw the same picture with either origin, that the Glide state (and vertex layout) is identical after every swap, the card line of each family, the text position and size (images in `selftest/reference/`) and that `enabled=0` is a pure pass-through.
 
 On WSL (Ubuntu), install 32-bit Wine once:
 
@@ -60,3 +60,7 @@ Passing the self-test does not replace a run on real hardware: the fake knows no
 ## Reporting game compatibility
 
 Use the **Game compatibility** issue form. Please include the game and version, Glide version, card(s) and whether SLI is used, CPU, Windows version, the voodoo-osd version, and attach `glideovl.log`.
+
+## Export lists
+
+`exports/*.lst` come from the official drivers, which are **never** committed. To regenerate them, put the DLLs in `ref/<family>/` (`glide2x.dll`, `glide3x.dll`, or `glide2x_<variant>.dll`) and run `tools/extract-exports.sh`; `--check` only compares. `tools/check-lists.sh` (run in CI) verifies that `src/exports.lst` and `src/exports3.lst` are their union.
