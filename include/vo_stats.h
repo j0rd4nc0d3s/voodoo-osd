@@ -1,5 +1,5 @@
 /* voodoo-osd - statistics of a run of frame times (src/stats.c): fixed size,
- * integer only. Used for the session and, later, for benchmarks. */
+ * integer only. Used for the session and for benchmarks. */
 #ifndef VO_STATS_H
 #define VO_STATS_H
 

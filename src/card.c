@@ -64,20 +64,6 @@ void vo_card_from_hardware(vo_card *c, const char *hardware)
     }
 }
 
-static void cat_num(char *d, unsigned size, int v)
-{
-    char num[12];
-    unsigned i = sizeof num - 1;
-    unsigned long u = v > 0 ? (unsigned long)v : 0;
-
-    num[i] = '\0';
-    do {
-        num[--i] = (char)('0' + u % 10UL);
-        u /= 10UL;
-    } while (u != 0 && i > 0);
-    vo_strlcat(d, size, num + i);
-}
-
 static const char *kind_name(const vo_card *c)
 {
     switch (c->kind) {
@@ -108,26 +94,26 @@ void vo_card_line(const vo_card *c, char *out, unsigned size)
     if (vo_card_is_uma(c)) {
         if (c->chips > 0) {
             vo_strlcat(out, size, " ");
-            cat_num(out, size, c->chips);
+            vo_cat_dec(out, size, c->chips, 0);
             vo_strlcat(out, size, c->chips == 1 ? " CHIP" : " CHIPS");
         }
         if (c->uma_mb > 0) {
             vo_strlcat(out, size, " ");
-            cat_num(out, size, c->uma_mb);
+            vo_cat_dec(out, size, c->uma_mb, 0);
             vo_strlcat(out, size, c->chips > 1 ? "MB/CHIP" : "MB");
         }
         vo_strlcat(out, size, " UMA");
     } else if (c->fb_mb + c->tex_mb > 0) {   /* total: tells 8 MB from 12 MB cards */
         vo_strlcat(out, size, " ");
-        cat_num(out, size, c->fb_mb + c->tex_mb);
+        vo_cat_dec(out, size, c->fb_mb + c->tex_mb, 0);
         vo_strlcat(out, size, "MB");
     }
     if (voodoo)
         vo_strlcat(out, size, c->sli ? " SLI" : " SLI OFF");
     if (c->boards > 1) {
         vo_strlcat(out, size, " BOARD ");
-        cat_num(out, size, c->board + 1);
+        vo_cat_dec(out, size, c->board + 1, 0);
         vo_strlcat(out, size, "/");
-        cat_num(out, size, c->boards);
+        vo_cat_dec(out, size, c->boards, 0);
     }
 }

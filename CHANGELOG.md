@@ -21,7 +21,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
-- New default overlay: Glide version, card, `FPS`, `1% LOW`, `0.1%` and texture / frame buffer memory (`MEM`, formerly `TEX`), with the names in orange (`label_color`) and the values in white. Frame time is now optional.
+- New default overlay: Glide version, card, `FPS`, `1% LOW`, `0.1%` and texture / frame buffer memory (`MEM`, formerly `TEX`), with the names in orange (`label_color`) and the values in white; the Glide version and card go at the bottom. Frame time is now optional.
 - The session summary now starts after `skip_seconds`, replaces the 500 ms minimum and maximum with the best and worst second, and is rewritten if the game reopens its window.
 
 ## [0.2.0] - 2026-12-08

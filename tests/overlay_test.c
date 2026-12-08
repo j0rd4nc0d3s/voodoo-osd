@@ -430,11 +430,11 @@ static void test_boards(void)
     ((fn_dlmip)hook("_grTexDownloadMipMap@16"))(0, 0, 0, &ti);
     CHECK(g.win[1].tex_top[0] == 0x100000UL && g.win[0].tex_top[0] == 0);
     run_frames(60, 10);
-    CHECK(strcmp(g.win[1].line[1], "VOODOO2 2MB SLI OFF BOARD 2/2") == 0);
+    CHECK(strcmp(g.win[1].line[6], "VOODOO2 2MB SLI OFF BOARD 2/2") == 0);
     CHECK(g.win[0].nlines == 0);
     ((fn_select)hook("_grSstSelect@4"))(0);
     run_frames(60, 10);
-    CHECK(strcmp(g.win[0].line[1], "VOODOO2 4MB SLI OFF BOARD 1/2") == 0);
+    CHECK(strcmp(g.win[0].line[6], "VOODOO2 4MB SLI OFF BOARD 1/2") == 0);
     ((fn_select)hook("_grSstSelect@4"))(99);        /* out of range: board 0 */
     CHECK(g.slot == 0);
 
@@ -469,8 +469,8 @@ static void test_timing(void)
     swap_cost_ms = 4;
     CHECK(((fn_winopen)hook("_grSstWinOpen@28"))(0, 0, 0, 0, 0, 2, 1) == 1);
     run_frames(200, 6);
-    CHECK(strcmp(g.win[0].line[1], "FPS     100.0") == 0);
-    CHECK(strcmp(g.win[0].line[2], "FRAME   10.00 MS") == 0);
+    CHECK(strcmp(g.win[0].line[0], "FPS     100.0") == 0);
+    CHECK(strcmp(g.win[0].line[1], "FRAME   10.00 MS") == 0);
     run_frames(1, 5000);                      /* a level load is left out of the session */
     ((fn_void)hook("_grSstWinClose@0"))();
 
@@ -478,9 +478,9 @@ static void test_timing(void)
     restart("lfb", NULL, NULL);
     CHECK(((fn_winopen)hook("_grSstWinOpen@28"))(0, 0, 0, 0, 0, 2, 1) == 1);
     run_frames(200, 6);
-    CHECK(strcmp(g.win[0].line[1], "FPS     100.0") == 0);
-    CHECK(strcmp(g.win[0].line[2], "FRAME   10.00 MS") == 0);
-    CHECK(strncmp(g.win[0].line[0], "GLIDE", 5) == 0);
+    CHECK(strcmp(g.win[0].line[0], "FPS     100.0") == 0);
+    CHECK(strcmp(g.win[0].line[1], "FRAME   10.00 MS") == 0);
+    CHECK(strncmp(g.win[0].line[2], "320X200", 7) == 0);
     ((fn_void)hook("_grSstWinClose@0"))();
     qpc_freq = 1000000;
     swap_cost_ms = 0;
@@ -495,14 +495,14 @@ static void test_session(void)
     CHECK(((fn_winopen)hook("_grSstWinOpen@28"))(0, 0, 0, 0, 0, 2, 1) == 1);
     run_frames(20, 100);                      /* 2 s of intro at 10 FPS */
     CHECK(g.session.frames == 0);
-    CHECK(strcmp(g.win[0].line[3], "1% LOW     --") == 0);   /* no figure yet */
+    CHECK(strcmp(g.win[0].line[2], "1% LOW     --") == 0);   /* no figure yet */
     run_frames(300, 10);                      /* 3 s at 100 FPS */
     run_frames(4, 50);
     run_frames(60, 10);
     build_lines(&g.win[0]);
-    CHECK(strcmp(g.win[0].line[3], "1% LOW   19.9") == 0);
-    CHECK(strcmp(g.win[0].line[4], "0.1%     19.9") == 0);
-    CHECK(strncmp(g.win[0].line[5], "320X200", 7) == 0);
+    CHECK(strcmp(g.win[0].line[2], "1% LOW   19.9") == 0);
+    CHECK(strcmp(g.win[0].line[3], "0.1%     19.9") == 0);
+    CHECK(strncmp(g.win[0].line[4], "320X200", 7) == 0);
     ((fn_void)hook("_grSstWinClose@0"))();
     CHECK(count("session skipped seconds: 2") == 1);
     CHECK(count("session frames: 354") == 1);
@@ -557,11 +557,11 @@ static void test_benchmark(void)
     CHECK(strcmp(g.win[0].line[0], "REC IN 2") == 0);
     run_frames(200, 10);
     CHECK(strncmp(g.win[0].line[0], "REC 0:0", 7) == 0);
-    CHECK(strncmp(g.win[0].line[1], "GLIDE", 5) == 0);
+    CHECK(strncmp(g.win[0].line[1], "FPS", 3) == 0);
     press_bench();
     CHECK(out_files == 2 && strcmp(g.win[0].line[0], "BENCH SAVED") == 0);
     run_frames(400, 10);
-    CHECK(strncmp(g.win[0].line[0], "GLIDE", 5) == 0);
+    CHECK(strncmp(g.win[0].line[0], "FPS", 3) == 0);
 
     /* hidden overlay: only the indicator is drawn */
     g.visible = 0;
@@ -614,12 +614,12 @@ static void test_default_lines(void)
     memset(fb, 0, sizeof fb);
     run_frames(120, 10);
     CHECK(g.win[0].nlines == 6);
-    CHECK(strncmp(g.win[0].line[0], "GLIDE ", 6) == 0);
-    CHECK(strcmp(g.win[0].line[1], "2X VOODOO2 12MB SLI") == 0);
-    CHECK(strncmp(g.win[0].line[2], "FPS ", 4) == 0);
-    CHECK(strncmp(g.win[0].line[3], "1% LOW ", 7) == 0);
-    CHECK(strncmp(g.win[0].line[4], "0.1% ", 5) == 0);
-    CHECK(strncmp(g.win[0].line[5], "MEM ", 4) == 0);
+    CHECK(strncmp(g.win[0].line[4], "GLIDE ", 6) == 0);
+    CHECK(strcmp(g.win[0].line[5], "2X VOODOO2 12MB SLI") == 0);
+    CHECK(strncmp(g.win[0].line[0], "FPS ", 4) == 0);
+    CHECK(strncmp(g.win[0].line[1], "1% LOW ", 7) == 0);
+    CHECK(strncmp(g.win[0].line[2], "0.1% ", 5) == 0);
+    CHECK(strncmp(g.win[0].line[3], "MEM ", 4) == 0);
     CHECK(g.style.key_rgb == 0xFF7800 && g.style.rgb == 0xFFFFFF);
     CHECK(g.win[0].scene.nkey > 0 && g.win[0].scene.nkey < g.win[0].scene.n);
     for (i = 0; i < W * H; i++)
@@ -663,13 +663,13 @@ int main(void)
     memset(fb, 0, sizeof fb);
     run_frames(60, 10);   /* 600 ms at 10 ms/frame = 100 FPS */
     CHECK(g.win[0].nlines == 7);
-    CHECK(strcmp(g.win[0].line[0], "GLIDE 2.56.0.459") == 0);
-    CHECK(strcmp(g.win[0].line[1], "2X VOODOO2 12MB SLI") == 0);
-    CHECK(strcmp(g.win[0].line[2], "FPS     100.0") == 0);
-    CHECK(strcmp(g.win[0].line[3], "FRAME   10.00 MS") == 0);
-    CHECK(strcmp(g.win[0].line[4], "320X200 60HZ") == 0);
-    CHECK(strcmp(g.win[0].line[5], "MEM 3.0/8MB FB 0.2/4MB") == 0);
-    CHECK(strcmp(g.win[0].line[6], "RAM 45/128MB") == 0);
+    CHECK(strcmp(g.win[0].line[5], "GLIDE 2.56.0.459") == 0);
+    CHECK(strcmp(g.win[0].line[6], "2X VOODOO2 12MB SLI") == 0);
+    CHECK(strcmp(g.win[0].line[0], "FPS     100.0") == 0);
+    CHECK(strcmp(g.win[0].line[1], "FRAME   10.00 MS") == 0);
+    CHECK(strcmp(g.win[0].line[2], "320X200 60HZ") == 0);
+    CHECK(strcmp(g.win[0].line[3], "MEM 3.0/8MB FB 0.2/4MB") == 0);
+    CHECK(strcmp(g.win[0].line[4], "RAM 45/128MB") == 0);
     CHECK(locks == unlocks && locks == 11);   /* text appears after the first 500 ms */
     CHECK(real_swaps == 63);
     CHECK(lit(0, 0, 200, 70) > 100);          /* text is in the top-left corner */
@@ -696,8 +696,8 @@ int main(void)
     /* without SLI the single board holds all the buffers */
     g.win[0].card.sli = 0;
     build_lines(&g.win[0]);
-    CHECK(strcmp(g.win[0].line[1], "VOODOO2 12MB SLI OFF") == 0);
-    CHECK(strcmp(g.win[0].line[5], "MEM 3.0/8MB FB 0.4/4MB") == 0);
+    CHECK(strcmp(g.win[0].line[6], "VOODOO2 12MB SLI OFF") == 0);
+    CHECK(strcmp(g.win[0].line[3], "MEM 3.0/8MB FB 0.4/4MB") == 0);
     g.win[0].card.sli = 1;
     build_lines(&g.win[0]);
 

@@ -16,15 +16,6 @@ typedef BOOL (WINAPI *fn_freeex)(const char *, ULARGE_INTEGER *, ULARGE_INTEGER 
 
 static char g_dir[VO_OUT_KINDS][MAX_PATH];
 
-static unsigned length(const char *s)
-{
-    unsigned n = 0;
-
-    while (s[n] != '\0')
-        n++;
-    return n;
-}
-
 static char upper(char c)
 {
     return (c >= 'a' && c <= 'z') ? (char)(c - 'a' + 'A') : c;
@@ -33,7 +24,7 @@ static char upper(char c)
 /* 1 = 'path' is 'dir' or something inside it. */
 static int inside(const char *path, const char *dir)
 {
-    unsigned i, n = length(dir);
+    unsigned i, n = vo_strlen(dir);
 
     while (n > 0 && dir[n - 1] == '\\')
         n--;
@@ -114,7 +105,7 @@ static const char *make_dir(const char *path)
     char part[MAX_PATH];
     unsigned i;
 
-    if (length(path) > MAX_DIR)
+    if (vo_strlen(path) > MAX_DIR)
         return "too long";
     if (path[0] == '\0' || path[1] != ':' || path[2] != '\\')
         return "not on a drive letter";
@@ -196,7 +187,7 @@ static void choose(int kind, const char *ini, const char *key, const char *dll_d
         vo_strlcpy(def, sizeof def, dll_dir);
         vo_strlcat(def, sizeof def, "voodoo-osd\\");
         vo_strlcat(def, sizeof def, leaf);
-        why = length(dll_dir) + length(leaf) + 11 < sizeof def ? prepare(def) : "too long";
+        why = vo_strlen(dll_dir) + vo_strlen(leaf) + 11 < sizeof def ? prepare(def) : "too long";
         if (why != NULL) {
             vo_log_s("output: no usable folder, nothing will be written for ", key);
             vo_log_s("output: reason: ", why);
@@ -214,7 +205,7 @@ void vo_out_init(const char *ini)
     UINT mode;
 
     vo_strlcpy(dll_dir, sizeof dll_dir, ini);
-    i = length(dll_dir);
+    i = vo_strlen(dll_dir);
     while (i > 0 && dll_dir[i - 1] != '\\')
         i--;
     dll_dir[i] = '\0';

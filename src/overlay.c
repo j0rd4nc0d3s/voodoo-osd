@@ -9,11 +9,10 @@
 #include "vo_bench.h"
 #include "vo_cpu.h"
 
-#define MAX_LINES 14
+#define MAX_LINES 10           /* every line that exists, plus the indicator */
 #define LINE_CHARS VO_LINE_CHARS
 #define UPDATE_MS 500UL
 #define MAX_LOCK_FAILURES 3
-#define PAUSE_10 10000UL       /* A/B ignores gaps of 1 s or more (loads, Alt+Tab) */
 #define MAX_SKIP_S 600U
 
 enum { R_AUTO, R_GLIDE, R_LFB };
@@ -97,12 +96,6 @@ static struct {
     win_t win[VO_BOARDS];
 } g;
 
-/* ---- tiny text builders (bounded) ---- */
-
-#define cat_u(d, sz, v) vo_cat_dec(d, sz, v, 0)
-#define cat_fixed1(d, sz, v) vo_cat_dec(d, sz, v, 1)
-#define cat_fixed2(d, sz, v) vo_cat_dec(d, sz, v, 2)
-
 static unsigned long bytes_to_tenths_mb(unsigned long b)
 {
     return (b / 1024UL * 10UL + 512UL) / 1024UL; /* rounded, no overflow for < 400 MB */
@@ -114,15 +107,6 @@ static unsigned long bytes_to_tenths_mb(unsigned long b)
 static unsigned long name_bits(unsigned from, unsigned len)
 {
     return from + len < 32U ? ((1UL << len) - 1UL) << from : 0;
-}
-
-static unsigned length(const char *s)
-{
-    unsigned n = 0;
-
-    while (s[n] != '\0')
-        n++;
-    return n;
 }
 
 static void add_line(win_t *v, const char *s, unsigned long names)
@@ -141,13 +125,13 @@ static void add_pair(win_t *v, const char *label, const char *value, const char 
     unsigned n;
 
     vo_strlcpy(t, sizeof t, label);
-    for (n = length(t); n < 7; n++)
+    for (n = vo_strlen(t); n < 7; n++)
         vo_strlcat(t, sizeof t, " ");
-    for (n = length(value); n < 6; n++)
+    for (n = vo_strlen(value); n < 6; n++)
         vo_strlcat(t, sizeof t, " ");
     vo_strlcat(t, sizeof t, value);
     vo_strlcat(t, sizeof t, unit);
-    add_line(v, t, name_bits(0, length(label)));
+    add_line(v, t, name_bits(0, vo_strlen(label)));
 }
 
 static void add_value(win_t *v, const char *label, unsigned long value, int decimals,
@@ -158,6 +142,19 @@ static void add_value(win_t *v, const char *label, unsigned long value, int deci
     num[0] = '\0';
     vo_cat_dec(num, sizeof num, value, decimals);
     add_pair(v, label, num, unit);
+}
+
+/* "1024X768 75HZ" into an empty string */
+static void cat_mode(char *d, unsigned size, const win_t *v)
+{
+    vo_cat_dec(d, size, v->w, 0);
+    vo_strlcat(d, size, "X");
+    vo_cat_dec(d, size, v->h, 0);
+    if (v->refresh_hz > 0) {
+        vo_strlcat(d, size, " ");
+        vo_cat_dec(d, size, (unsigned long)v->refresh_hz, 0);
+        vo_strlcat(d, size, "HZ");
+    }
 }
 
 static void build_scene(win_t *v)
@@ -172,18 +169,10 @@ static void build_lines(win_t *v)
 
     v->nlines = 0;
     if (g.status[0] != '\0')
-        add_line(v, g.status, name_bits(0, length(g.status)));
+        add_line(v, g.status, name_bits(0, vo_strlen(g.status)));
     if (!g.visible) {          /* hidden: only the recording indicator */
         build_scene(v);
         return;
-    }
-    if (g.show_info) {
-        vo_strlcpy(t, sizeof t, "GLIDE ");
-        vo_strlcat(t, sizeof t, g.version[0] != '\0' ? g.version : "?");
-        add_line(v, t, name_bits(0, 5));
-        vo_card_line(c, t, sizeof t);
-        if (t[0] != '\0')
-            add_line(v, t, 0);
     }
     if (g.show_fps)
         add_value(v, "FPS", v->fps10, 1, "");
@@ -199,15 +188,8 @@ static void build_lines(win_t *v)
         }
     }
     if (g.show_res && v->w != 0 && v->h != 0) {
-        vo_strlcpy(t, sizeof t, "");
-        cat_u(t, sizeof t, v->w);
-        vo_strlcat(t, sizeof t, "X");
-        cat_u(t, sizeof t, v->h);
-        if (v->refresh_hz > 0) {
-            vo_strlcat(t, sizeof t, " ");
-            cat_u(t, sizeof t, (unsigned long)v->refresh_hz);
-            vo_strlcat(t, sizeof t, "HZ");
-        }
+        t[0] = '\0';
+        cat_mode(t, sizeof t, v);
         add_line(v, t, 0);
     }
     if (g.show_mem) {
@@ -219,19 +201,19 @@ static void build_lines(win_t *v)
         for (i = 0; i < VO_TMUS; i++)
             used += v->tex_top[i];
         vo_strlcpy(t, sizeof t, "MEM ");
-        cat_fixed1(t, sizeof t, bytes_to_tenths_mb(used));
+        vo_cat_dec(t, sizeof t, bytes_to_tenths_mb(used), 1);
         if (tex > 0) {
             vo_strlcat(t, sizeof t, "/");
-            cat_u(t, sizeof t, (unsigned long)tex);
+            vo_cat_dec(t, sizeof t, (unsigned long)tex, 0);
         }
         vo_strlcat(t, sizeof t, "MB");
         if (v->fb_used > 0 || fb > 0) {
-            names |= name_bits(length(t) + 1U, 2);
+            names |= name_bits(vo_strlen(t) + 1U, 2);
             vo_strlcat(t, sizeof t, " FB ");
-            cat_fixed1(t, sizeof t, bytes_to_tenths_mb(fb_used));
+            vo_cat_dec(t, sizeof t, bytes_to_tenths_mb(fb_used), 1);
             if (fb > 0) {
                 vo_strlcat(t, sizeof t, "/");
-                cat_u(t, sizeof t, (unsigned long)fb);
+                vo_cat_dec(t, sizeof t, (unsigned long)fb, 0);
             }
             vo_strlcat(t, sizeof t, "MB");
         }
@@ -239,11 +221,19 @@ static void build_lines(win_t *v)
     }
     if (g.show_ram && g.ram_total_mb != 0) {
         vo_strlcpy(t, sizeof t, "RAM ");
-        cat_u(t, sizeof t, g.ram_used_mb);
+        vo_cat_dec(t, sizeof t, g.ram_used_mb, 0);
         vo_strlcat(t, sizeof t, "/");
-        cat_u(t, sizeof t, g.ram_total_mb);
+        vo_cat_dec(t, sizeof t, g.ram_total_mb, 0);
         vo_strlcat(t, sizeof t, "MB");
         add_line(v, t, name_bits(0, 3));
+    }
+    if (g.show_info) {
+        vo_strlcpy(t, sizeof t, "GLIDE ");
+        vo_strlcat(t, sizeof t, g.version[0] != '\0' ? g.version : "?");
+        add_line(v, t, name_bits(0, 5));
+        vo_card_line(c, t, sizeof t);
+        if (t[0] != '\0')
+            add_line(v, t, 0);
     }
     build_scene(v);
 }
@@ -306,15 +296,15 @@ static void ab_log_acc(const char *what, const ab_acc_t *a)
         m /= 2;
     }
     t[0] = '\0';
-    cat_fixed1(t, sizeof t, a->ms / 100UL);
+    vo_cat_dec(t, sizeof t, a->ms / 100UL, 1);
     vo_strlcat(t, sizeof t, " s, ");
-    cat_u(t, sizeof t, a->frames);
+    vo_cat_dec(t, sizeof t, a->frames, 0);
     vo_strlcat(t, sizeof t, " frames, fps ");
-    cat_fixed1(t, sizeof t, m != 0 ? f * 10000UL / m : 0);
+    vo_cat_dec(t, sizeof t, m != 0 ? f * 10000UL / m : 0, 1);
     vo_strlcat(t, sizeof t, ", frame ms avg ");
-    cat_fixed2(t, sizeof t, (ab_avg_us(a) + 5UL) / 10UL);
+    vo_cat_dec(t, sizeof t, (ab_avg_us(a) + 5UL) / 10UL, 2);
     vo_strlcat(t, sizeof t, " worst ");
-    cat_fixed1(t, sizeof t, a->worst10);
+    vo_cat_dec(t, sizeof t, a->worst10, 1);
     vo_log_s(what, t);
 }
 
@@ -327,7 +317,7 @@ static int ab_end_segment(void)
         char t[64];
 
         vo_strlcpy(t, sizeof t, "ab segment ");
-        cat_u(t, sizeof t, ++g.ab_seg_no);
+        vo_cat_dec(t, sizeof t, ++g.ab_seg_no, 0);
         vo_strlcat(t, sizeof t, g.ab_seg_mode == AB_DRAWN ? " (overlay): "
                                                           : " (measure only): ");
         ab_log_acc(t, &g.ab_seg);
@@ -362,10 +352,10 @@ static void ab_compare(void)
     if (diff > 1000000UL)
         diff = 1000000UL;
     vo_strlcpy(t, sizeof t, sign);
-    cat_fixed2(t, sizeof t, (diff + 5UL) / 10UL);
+    vo_cat_dec(t, sizeof t, (diff + 5UL) / 10UL, 2);
     vo_strlcat(t, sizeof t, " ms/frame (");
     vo_strlcat(t, sizeof t, sign);
-    cat_fixed1(t, sizeof t, diff * 1000UL / b);
+    vo_cat_dec(t, sizeof t, diff * 1000UL / b, 1);
     vo_strlcat(t, sizeof t, "% frame time)");
     vo_log_s("ab overlay cost: ", t);
     if (g.ab_vsync)
@@ -426,18 +416,11 @@ static void bench_info(const win_t *v, vo_bench_info *i)
 #endif
     vo_card_line(&v->card, i->card, sizeof i->card);
     i->mode[0] = '\0';
-    cat_u(i->mode, sizeof i->mode, v->w);
-    vo_strlcat(i->mode, sizeof i->mode, "X");
-    cat_u(i->mode, sizeof i->mode, v->h);
-    if (v->refresh_hz > 0) {
-        vo_strlcat(i->mode, sizeof i->mode, " ");
-        cat_u(i->mode, sizeof i->mode, (unsigned long)v->refresh_hz);
-        vo_strlcat(i->mode, sizeof i->mode, "HZ");
-    }
+    cat_mode(i->mode, sizeof i->mode, v);
     vo_strlcpy(i->cpu, sizeof i->cpu, vo_cpu_model());
     if (vo_cpu_mhz() != 0) {
         vo_strlcat(i->cpu, sizeof i->cpu, ", about ");
-        cat_u(i->cpu, sizeof i->cpu, vo_cpu_mhz());
+        vo_cat_dec(i->cpu, sizeof i->cpu, vo_cpu_mhz(), 0);
         vo_strlcat(i->cpu, sizeof i->cpu, " MHz");
     }
 }
@@ -482,14 +465,12 @@ static void note_frame_time(win_t *v)
 
     if (v->prev_ok) {
         unsigned long us = vo_clock_us(now - v->prev);
-        unsigned long t10 = us / 100UL;
-
         if (g.counting)
             vo_stats_add(&g.session, us);
         v->win_n++;
         v->win_us += us;
         full = vo_bench_frame(GetTickCount(), us);
-        if (g.ab_vk != 0 && g.ab_last != AB_OFF && t10 < PAUSE_10) {
+        if (g.ab_vk != 0 && g.ab_last != AB_OFF && us < VO_PAUSE_US) {
             ab_add(&g.ab_seg, us);
             ab_add(&g.ab_tot[g.ab_last], us);
         }
@@ -569,8 +550,8 @@ void vo_core_swap(int interval)
         build_lines(v);
         g.dirty = 0;
     }
-    draw = (g.visible || g.status[0] != '\0') && !g.measure_only && v->lock_failures < MAX_LOCK_FAILURES &&
-           (g.renderer != R_LFB || v->lfb_ok);
+    draw = (g.visible || g.status[0] != '\0') && !g.measure_only &&
+           v->lock_failures < MAX_LOCK_FAILURES && (g.renderer != R_LFB || v->lfb_ok);
     if (g.ab_vk != 0 && v->nlines != 0) {   /* no text yet: nothing to compare */
         int mode = draw ? AB_DRAWN : AB_MEASURE;
         int wrote = 0;
@@ -644,22 +625,12 @@ void vo_core_open(FxU32 w, FxU32 h, int buffers, int bytes_per_pixel,
         vo_log("overlay: nothing drawn, the LFB renderer only writes plain RGB565");
 }
 
-static void log_fixed(const char *msg, unsigned long v10)
-{
-    char t[LINE_CHARS];
-
-    vo_strlcpy(t, sizeof t, "");
-    cat_fixed1(t, sizeof t, v10);
-    vo_log_s(msg, t);
-}
-
-/* Microseconds as ms with two decimals. */
-static void log_ms2(const char *msg, unsigned long us)
+static void log_dec(const char *msg, unsigned long value, int decimals)
 {
     char t[LINE_CHARS];
 
     t[0] = '\0';
-    cat_fixed2(t, sizeof t, (us + 5UL) / 10UL);
+    vo_cat_dec(t, sizeof t, value, decimals);
     vo_log_s(msg, t);
 }
 
@@ -675,16 +646,16 @@ static void log_summary(void)
     vo_log_n("session skipped seconds: ", g.skip_ms / 1000UL);
     vo_log_n("session seconds: ", s->time.ms / 1000UL);
     vo_log_n("session frames: ", s->frames);
-    log_fixed("session AVG FPS: ", vo_stats_fps10(s));
-    log_ms2("session FRAME ms average: ", vo_stats_frame_us(s));
+    log_dec("session AVG FPS: ", vo_stats_fps10(s), 1);
+    log_dec("session FRAME ms average: ", (vo_stats_frame_us(s) + 5UL) / 10UL, 2);
     if (g.hires) {
-        log_fixed("session 1% LOW FPS: ", vo_stats_low10(s, 100UL));
-        log_fixed("session 0.1% LOW FPS: ", vo_stats_low10(s, 1000UL));
-        log_fixed("session worst frame ms: ", s->worst_us / 100UL);
+        log_dec("session 1% LOW FPS: ", vo_stats_low10(s, 100UL), 1);
+        log_dec("session 0.1% LOW FPS: ", vo_stats_low10(s, 1000UL), 1);
+        log_dec("session worst frame ms: ", s->worst_us / 100UL, 1);
     }
     if (s->seconds) {
-        log_fixed("session MAX FPS (best second): ", s->best10);
-        log_fixed("session MIN FPS (worst second): ", s->low_sec10);
+        log_dec("session MAX FPS (best second): ", s->best10, 1);
+        log_dec("session MIN FPS (worst second): ", s->low_sec10, 1);
     }
 }
 
@@ -772,19 +743,20 @@ void vo_core_version(const char *path, unsigned *major, unsigned *minor)
         return;
     *major = HIWORD(ff->dwFileVersionMS);
     *minor = LOWORD(ff->dwFileVersionMS);
-    cat_u(g.version, sizeof g.version, *major);
+    vo_cat_dec(g.version, sizeof g.version, *major, 0);
     vo_strlcat(g.version, sizeof g.version, ".");
-    cat_u(g.version, sizeof g.version, *minor);
+    vo_cat_dec(g.version, sizeof g.version, *minor, 0);
     vo_strlcat(g.version, sizeof g.version, ".");
-    cat_u(g.version, sizeof g.version, HIWORD(ff->dwFileVersionLS));
+    vo_cat_dec(g.version, sizeof g.version, HIWORD(ff->dwFileVersionLS), 0);
     vo_strlcat(g.version, sizeof g.version, ".");
-    cat_u(g.version, sizeof g.version, LOWORD(ff->dwFileVersionLS));
+    vo_cat_dec(g.version, sizeof g.version, LOWORD(ff->dwFileVersionLS), 0);
     vo_log_s("overlay: real Glide version ", g.version);
 }
 
 /* [section] <key_name>/<alt_name> -> virtual keys; *vk = 0 disables the hotkey. */
-static void read_hotkey(const char *ini, const char *section, const char *key_name, const char *alt_name,
-                        const char *def, int def_alt, int *vk, int *alt_vk)
+static void read_hotkey(const char *ini, const char *section, const char *key_name,
+                        const char *alt_name, const char *def, int def_alt,
+                        int *vk, int *alt_vk)
 {
     char key[16];
     DWORD n = GetPrivateProfileStringA(section, key_name, def, key, sizeof key, ini);
@@ -809,11 +781,7 @@ static int read_choice(const char *ini, const char *key, const char *const *name
     int i;
 
     for (i = 0; n < sizeof t - 1 && i < count; i++) {
-        unsigned len = 0;
-
-        while (names[i][len] != '\0')
-            len++;
-        if (n == len && vo_ends_with_nocase(t, names[i]))  /* same length: equal */
+        if (n == vo_strlen(names[i]) && vo_ends_with_nocase(t, names[i]))  /* same length: equal */
             return i;
     }
     vo_log_s("overlay: invalid value, using the default for ", key);
