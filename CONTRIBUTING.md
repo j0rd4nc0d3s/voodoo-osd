@@ -6,7 +6,7 @@ Thanks for your interest! By participating you agree to the [Code of Conduct](CO
 
 The DLL is built with **Open Watcom 2.0** from Linux or WSL (cross-compiling to Win32).
 
-1. Install Open Watcom 2.0 and set `WATCOM` and `PATH` (`$WATCOM/binl64` on 64-bit Linux). You also need `make` and `awk`. CI uses the pinned installer in `.github/actions/setup-toolchain`, which you can mirror locally.
+1. Install Open Watcom 2.0 and set `WATCOM` and `PATH` (`$WATCOM/binl64` on 64-bit Linux). You also need `make` and `awk`; the tests use `python3` (standard library only). CI uses the pinned installer in `.github/actions/setup-toolchain`, which you can mirror locally.
 2. Fetch the Glide headers (not stored in the repo): `tools/fetch-glide-headers.sh`
 3. Build:
 
@@ -20,7 +20,7 @@ The DLL is built with **Open Watcom 2.0** from Linux or WSL (cross-compiling to 
 
 ## Self-test with a fake Glide (no 3dfx hardware)
 
-`tools/selftest.sh` runs the proxies end to end under Wine: `selftest/` holds **fake** `glide2x.dll` and `glide3x.dll` of our own (an in-memory frame buffer, the render state and a rasterizer for the overlay's triangles, call counters) and a minimal test game. One fake is built per family export list, simulating that card; a wrapper variant drives the Glide 3 one. It checks the log, forwarding and stubs, that both renderers draw the same picture with either origin, that the Glide state (and vertex layout) is identical after every swap, the card line of each family, the text position and size (images in `selftest/reference/`) and that `enabled=0` is a pure pass-through.
+`tools/selftest.sh` runs the proxies end to end under Wine: `selftest/` holds **fake** `glide2x.dll` and `glide3x.dll` of our own (an in-memory frame buffer, the render state and a rasterizer for the overlay's triangles, call counters) and a minimal test game. One fake is built per family export list, simulating that card; a wrapper variant drives the Glide 3 one. It checks the log, forwarding and stubs, that both renderers draw the same picture with either origin, that the Glide state (and vertex layout) is identical after every swap, the card line of each family, benchmark files, every pixel of screenshots, the text position and size (images in `selftest/reference/`) and that `enabled=0` is a pure pass-through.
 
 On WSL (Ubuntu), install 32-bit Wine once:
 

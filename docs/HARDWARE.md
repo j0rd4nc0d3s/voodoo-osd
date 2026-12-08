@@ -16,7 +16,7 @@ With two or more boards the line ends in `BOARD n/m`, and each board keeps its o
 - **`glide2x.dll` that wraps `glide3x.dll`** (reported for Voodoo4/5 drivers): if both proxies end up loaded, a counter shared by the process makes the inner one only forward. The overlay is drawn by the layer the game calls. Verified only with the fake wrapper; the drivers used to build the export lists did not contain such a wrapper.
 - **32 bpp and FSAA (VSA-100):** use the default `glide` renderer. `renderer=lfb` only writes plain RGB565: it draws nothing in a 32 bpp window or when `FX_GLIDE_AA_SAMPLE` is above 1. FSAA forced only from the driver's control panel is not detected, so do not use `lfb` with it.
 - **Voodoo Rush in a window:** the screen size is read again twice a second.
-- **Resolution changes and Glide restarts** (`grSstWinClose`/`grSstWinOpen`, `grGlideShutdown`/`grGlideInit`) start the window statistics from zero. The overlay allocates no memory.
+- **Resolution changes and Glide restarts** (`grSstWinClose`/`grSstWinOpen`, `grGlideShutdown`/`grGlideInit`) start the window statistics from zero. Drawing the overlay allocates no memory; the benchmark buffer is reserved when the game starts and the screenshot buffer when a window opens.
 - **Windows 2000 / XP:** the proxy uses only Win32 calls that exist there, and takes the real DLL from `system32`. It needs a 3dfx driver that provides Glide, and write access to the game folder for the log. The registry fallback lists every 3dfx card ever installed, not only the present one. Not tested.
 
 ## OpenGL games that run on Glide
@@ -68,9 +68,11 @@ Glide 2 (for example Unreal Gold, Quake II):
 
 - [ ] Copy `glide2x.dll` and `glideovl.ini` to the game folder; the game starts and plays as before.
 - [ ] Log: `api: glide2x`, `exports forwarded: 163`, `exports missing: 1` (`__grGetSipValues@12`).
-- [ ] Overlay: `GLIDE 2.x`, `2X VOODOO2 12MB SLI` (or your size), correct resolution and refresh.
+- [ ] Overlay: `GLIDE 2.x` and `2X VOODOO2 12MB SLI` (or your size) at the bottom.
 - [ ] `MEM` (one figure per TMU) and `FB` values are plausible and `FB` is half of the buffers (SLI).
 - [ ] Alt+R hides and shows; Shift+1 writes the A/B lines.
+- [ ] Alt+F11 twice records a benchmark: a CSV and a summary appear.
+- [ ] Alt+F1 saves a screenshot: complete, and about as bright as the monitor.
 - [ ] Change resolution in the game, then quit: the overlay follows and nothing is left on screen.
 - [ ] Alt+Tab and back.
 - [ ] `renderer=lfb` also draws.

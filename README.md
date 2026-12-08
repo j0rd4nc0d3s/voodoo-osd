@@ -3,7 +3,7 @@
 </h1>
 
 <p align="center">
-  <b>On-screen stats overlay for 3dfx Glide 2.x and 3.x games on Windows 9x/ME</b><br>
+  <b>On-screen stats overlay, benchmarks and screenshots for 3dfx Glide 2.x and 3.x games on Windows 9x/ME</b><br>
   FPS · 1% lows · memory · Glide version · card and SLI — as drop-in <code>glide2x.dll</code> / <code>glide3x.dll</code>, no driver changes.
 </p>
 
@@ -29,19 +29,21 @@
   <img alt="Signed build provenance and immutable releases" src="https://img.shields.io/badge/releases-attested%20%2B%20immutable-2ea44f">
 </p>
 
-> **Status: work in progress.** The first release, [v0.1.0](https://github.com/j0rd4nc0d3s/voodoo-osd/releases/tag/v0.1.0), is out. It has been tested on real hardware (Windows 98, Voodoo2 12 MB SLI pair); see [Compatibility](#compatibility). Support for Glide 3.x and for the other card families is newer and has only been tested against a fake Glide; see [Supported cards](#supported-cards). Results with other games and cards are welcome.
+> **Status: work in progress.** The latest version is on the [Releases page](https://github.com/j0rd4nc0d3s/voodoo-osd/releases). Real hardware testing covers Windows 98 SE with a Voodoo2 12 MB SLI pair and `glide2x.dll`; see [Compatibility](#compatibility). `glide3x.dll` and the other card families have only been tested against a fake Glide; see [Supported cards](#supported-cards). Results with other games and cards are welcome.
 
 *(Resumen en español al final.)*
 
 ## Contents
 
-[Features](#features) · [Cards](#supported-cards) · [Install](#installation) · [Using it](#using-it) · [Performance](#performance-impact) · [Drawing](#how-the-overlay-is-drawn) · [Cost](#measuring-the-overlays-cost) · [Configuration](#configuration-glideovlini) · [Verify a download](#verifying-a-download) · [Compatibility](#compatibility) · [Building](#building) · [Security](#security) · [Español](#resumen-en-español)
+[Features](#features) · [Cards](#supported-cards) · [Install](#installation) · [Using it](#using-it) · [Performance](#performance-impact) · [Statistics](#session-statistics) · [Benchmarks](#benchmark-recording) · [Screenshots](#screenshots-and-gamma) · [Drawing](#how-the-overlay-is-drawn) · [Cost](#measuring-the-overlays-cost) · [Configuration](#configuration-glideovlini) · [Verify a download](#verifying-a-download) · [Compatibility](#compatibility) · [Building](#building) · [Security](#security) · [Español](#resumen-en-español)
 
 ## Features
 
-- **Very light:** proxies that forward every Glide call to the real DLL and draw 5×7 bitmap text in a corner of the screen just before each buffer swap, with Glide's own triangles. No C runtime, no FPU instructions in the proxy, no textures and no frame-buffer lock.
-- **Safe by design:** loads the real Glide DLL only by absolute path, never touches the network, only writes next to its own DLL (a size-limited log), validates every value of its INI, and if anything it needs is missing it falls back to a pure pass-through.
+- **Small:** proxies that forward every Glide call to the real DLL and draw 5×7 bitmap text in a corner of the screen just before each buffer swap, with Glide's own triangles. No C runtime, no FPU instructions in the proxy, no textures, and no frame-buffer lock for the overlay. Drawing has a [measured cost](#performance-impact).
+- **Safe by design:** loads the real Glide DLL only by absolute path, never touches the network, writes only its size-limited log next to the DLL and its own files in the [output folders](#output-folders), validates every value of its INI, and if anything it needs is missing it falls back to a pure pass-through.
 - **What it shows:** FPS, 1% and 0.1% lows, texture and frame-buffer memory, real Glide version, card with its memory, SLI state or chip count and the board in use. Optionally frame time, resolution and system RAM.
+- **Benchmarks:** a key records every frame time to a Fraps style CSV with a text summary.
+- **Screenshots:** a key saves the frame as BMP or PNG, with the card's gamma applied so the picture is not darker than what the monitor showed.
 - **Verifiable releases:** deterministic zip packaging, `SHA256SUMS`, GitHub build-provenance attestation, immutable GitHub releases.
 
 How it works:
@@ -49,7 +51,7 @@ How it works:
 ```
  game  ──►  glide2x.dll or glide3x.dll (voodoo-osd)  ──►  real DLL (C:\WINDOWS\SYSTEM)  ──►  3dfx card
                  │  forwards every export of every family's driver
-                 └─ on grBufferSwap: count frames, draw the overlay into the back buffer
+                 └─ on grBufferSwap: time the frame, draw the overlay into the back buffer
 ```
 
 ## Supported cards
@@ -104,7 +106,7 @@ Delete `glide2x.dll`, `glide3x.dll`, `glideovl.ini`, `glideovl.log` and the `voo
 | **Alt + F1** | Save a [screenshot](#screenshots-and-gamma) |
 | **Shift + 1** | A/B mode: switch between *overlay drawn* and *measure only* ([cost](#measuring-the-overlays-cost)) |
 
-When the overlay is hidden it draws nothing at all.
+The games receive these keys too. A hidden overlay draws nothing except the short `REC` and `SHOT SAVED` indicators.
 
 What is on screen by default, with the names in orange and the values in white:
 
@@ -124,19 +126,24 @@ Notes:
 - **SLI:** textures are duplicated on both boards, so the texture total is that of one board (8 MB on a 12 MB Voodoo2). The frame buffer is split between the boards, so each one holds half of it.
 - **Texture "used"** is the memory the game has written to since the window opened, following each download and its address range, per TMU. Glide has no call to free texture memory, so the figure does not go down when a game reuses it. Textures loaded through Glide's `gu` utility functions are not seen. Palettes and NCC tables (`grTexDownloadTable`) do not take texture memory. On cards with unified memory only the total used is shown. **Frame buffer used is exact** (buffers × width × height × 2 bytes).
 - The processor model and its approximate speed go to `glideovl.log` and to benchmark summaries.
-- Times come from `QueryPerformanceCounter`, in microseconds. Without it, frame times fall back to millisecond-counted averages and the worst frame and A/B are not available.
+- Times come from `QueryPerformanceCounter`, in microseconds. Without it, frame times fall back to millisecond-counted averages, and the lows, A/B mode and benchmark recording are not available.
 - `1% LOW` and `0.1%` show `--` for the first `skip_seconds` (20) of the [session](#session-statistics).
 - Session statistics are written to `glideovl.log` when the game closes ([details](#session-statistics)).
 
 If something looks wrong, open `glideovl.log` (next to the DLL). A healthy start looks like this:
 
 ```
-voodoo-osd proxy starting, version 0.1.0
-real glide2x: C:\WINDOWS\SYSTEM\glide2x.dll
+voodoo-osd proxy starting, version 0.3.0
 api: glide2x
+real glide2x: C:\WINDOWS\SYSTEM\glide2x.dll
+missing export (stub returns 0): __grGetSipValues@12
 exports forwarded: 163
 exports missing: 1
+overlay: renderer glide
 overlay: hooks installed
+overlay: window open, width 1024
+overlay: window open, height 768
+overlay: card 2X VOODOO2 12MB SLI
 ```
 
 A "missing" export is one that your card's driver does not have and another family's does. The proxy provides a stub that returns 0 and the log names it; this is normal.
@@ -159,7 +166,7 @@ These are estimates: within one session, stretches of play differ from each othe
 
 The cost also depends on the scene: in heavy ones the time spent drawing the overlay has been seen to rise to several milliseconds, probably because the card is behind. Check your own game with the A/B mode.
 
-Test system (one machine, one game: take the figures as a guide, not a guarantee):
+Test system (one machine, two games: take the figures as a guide, not a guarantee):
 
 | | |
 |---|---|
@@ -318,7 +325,7 @@ Releases are immutable: once published, their assets and tag cannot be changed. 
 
 ### Antivirus false positives
 
-A proxy DLL that is loaded by a game and forwards calls to another DLL is, by design, the same technique that some malware uses. Antivirus products may flag it heuristically. This project is open source, makes no network connections and writes only next to the DLL. **Because of that ambiguity, only use files that you downloaded from this repository's Releases page and verified as above.** Do not trust copies from other sites.
+A proxy DLL that is loaded by a game and forwards calls to another DLL is, by design, the same technique that some malware uses. Antivirus products may flag it heuristically. This project is open source, makes no network connections and writes only its log next to the DLL and its files in the [output folders](#output-folders). **Because of that ambiguity, only use files that you downloaded from this repository's Releases page and verified as above.** Do not trust copies from other sites.
 
 ## Compatibility
 
@@ -350,7 +357,7 @@ The DLL lives inside the process of a game, so it is written defensively (bounde
 
 ## Resumen en español
 
-`voodoo-osd` son dos DLL proxy (`glide2x.dll` y `glide3x.dll`) para Windows 9x/ME que muestran un overlay con FPS, 1 % y 0,1 % low, memoria de texturas y de framebuffer, versión de Glide y tarjeta (de Voodoo a Voodoo5, memoria, SLI o número de chips), y opcionalmente tiempo de frame, resolución y RAM, en juegos con Glide 2.x o 3.x. Solo la Voodoo2 SLI con Glide 2.x está probada en hardware real. **Estado: en desarrollo; ya está publicada la primera release, v0.1.0.**
+`voodoo-osd` son dos DLL proxy (`glide2x.dll` y `glide3x.dll`) para Windows 9x/ME que muestran un overlay con FPS, 1 % y 0,1 % low, memoria de texturas y de framebuffer, versión de Glide y tarjeta (de Voodoo a Voodoo5, memoria, SLI o número de chips), y opcionalmente tiempo de frame, resolución y RAM, en juegos con Glide 2.x o 3.x. Solo la Voodoo2 SLI con Glide 2.x está probada en hardware real. También graba benchmarks y guarda capturas. **Estado: en desarrollo; la última versión está en la [página de Releases](https://github.com/j0rd4nc0d3s/voodoo-osd/releases).**
 
 - **Instalación:** copia `glideovl.ini` y la DLL que use el juego (`glide2x.dll` o `glide3x.dll`; si no lo sabes, las dos) a la carpeta del juego, junto al `.exe`. **Nunca** sustituyas las DLL de `C:\WINDOWS\SYSTEM`.
 - **Uso:** **Alt + R** muestra u oculta el overlay, **Alt + F11** graba un benchmark, **Alt + F1** guarda una captura (con la corrección de gamma de la tarjeta) y **Shift + 1** compara con y sin dibujarlo (el coste queda en `glideovl.log`). Todo se configura en `glideovl.ini` (qué líneas, tamaño, esquina, color y fondo del texto, el método de dibujado, la tecla, o `enabled=0` para desactivarlo).

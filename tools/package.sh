@@ -54,7 +54,14 @@ INSTALL
   NEVER replace the DLLs in C:\\WINDOWS\\SYSTEM: the proxy needs them.
 
 UNINSTALL
-  Delete glide2x.dll, glide3x.dll, glideovl.ini and glideovl.log from the game folder.
+  Delete glide2x.dll, glide3x.dll, glideovl.ini, glideovl.log and the voodoo-osd
+  folder from the game folder.
+
+KEYS (the game receives them too; change them in glideovl.ini)
+  Alt+R    show or hide the overlay
+  Alt+F11  start or stop a benchmark recording
+  Alt+F1   take a screenshot
+  Shift+1  measure what drawing the overlay costs (see glideovl.log)
 
 VERIFY THIS DOWNLOAD
   sha256sum -c SHA256SUMS
