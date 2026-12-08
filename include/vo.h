@@ -15,6 +15,8 @@ extern const unsigned vo_count;       /* generated */
 unsigned vo_strlcpy(char *dst, unsigned dstsz, const char *src);
 unsigned vo_strlcat(char *dst, unsigned dstsz, const char *src);
 int vo_ends_with_nocase(const char *s, const char *suffix);
+/* Appends v / 10^decimals ("12.34" for 1234, 2). */
+void vo_cat_dec(char *dst, unsigned dstsz, unsigned long v, int decimals);
 
 /* Proxy core (src/proxy.c) services for the overlay. */
 void *vo_real_proc(const char *name);           /* address in the real DLL, or NULL */

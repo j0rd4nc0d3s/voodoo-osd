@@ -268,8 +268,7 @@ static void add_num(char *d, unsigned size, unsigned v, int digits)
     vo_strlcat(d, size, num + i);
 }
 
-/* The game's executable without folder or extension, with safe characters. */
-static void exe_name(char *out, unsigned size)
+void vo_out_exe(char *out, unsigned size)
 {
     char full[MAX_PATH];
     unsigned i, start = 0, end, n = 0;
@@ -298,6 +297,30 @@ static void exe_name(char *out, unsigned size)
         vo_strlcpy(out, size, "game");
 }
 
+unsigned vo_out_count(int kind, const char *pattern)
+{
+    char path[MAX_PATH];
+    WIN32_FIND_DATAA found;
+    const char *dir = vo_out_dir(kind);
+    HANDLE h;
+    unsigned n = 0;
+
+    if (dir[0] == '\0')
+        return 0;
+    vo_strlcpy(path, sizeof path, dir);
+    vo_strlcat(path, sizeof path, "\\");
+    vo_strlcat(path, sizeof path, pattern);
+    h = FindFirstFileA(path, &found);
+    if (h == INVALID_HANDLE_VALUE)
+        return 0;
+    do {
+        n++;
+    } while (n < 10000U && FindNextFileA(h, &found));
+    if (!FindClose(h))
+        vo_log("output: FindClose failed");
+    return n;
+}
+
 HANDLE vo_out_create(int kind, const SYSTEMTIME *when, const char *tag, const char *ext,
                      unsigned long need, char *path, unsigned size)
 {
@@ -311,7 +334,7 @@ HANDLE vo_out_create(int kind, const SYSTEMTIME *when, const char *tag, const ch
 
     if (dir[0] == '\0' || size < MAX_PATH)
         return INVALID_HANDLE_VALUE;
-    exe_name(exe, sizeof exe);
+    vo_out_exe(exe, sizeof exe);
     vo_strlcpy(base, sizeof base, dir);
     vo_strlcat(base, sizeof base, "\\");
     vo_strlcat(base, sizeof base, exe);

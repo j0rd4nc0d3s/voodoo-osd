@@ -70,4 +70,24 @@ HMODULE GetModuleHandleA(const char *);
 FARPROC GetProcAddress(HMODULE, const char *);
 BOOL GetDiskFreeSpaceA(const char *, DWORD *, DWORD *, DWORD *, DWORD *);
 DWORD GetModuleFileNameA(HINSTANCE, char *, DWORD);
+typedef struct { char cFileName[MAX_PATH]; } WIN32_FIND_DATAA;
+HANDLE FindFirstFileA(const char *, WIN32_FIND_DATAA *);
+BOOL FindNextFileA(HANDLE, WIN32_FIND_DATAA *);
+BOOL FindClose(HANDLE);
+/* src/bench.c */
+#define VK_F11 0x7A
+#define MEM_COMMIT 0x1000U
+#define MEM_RESERVE 0x2000U
+#define PAGE_READWRITE 0x04U
+#define VER_PLATFORM_WIN32_WINDOWS 1U
+#define VER_PLATFORM_WIN32_NT 2U
+typedef struct {
+    DWORD dwOSVersionInfoSize, dwMajorVersion, dwMinorVersion, dwBuildNumber, dwPlatformId;
+    char szCSDVersion[128];
+} OSVERSIONINFOA;
+void *VirtualAlloc(void *, size_t, DWORD, DWORD);
+void GetLocalTime(SYSTEMTIME *);
+BOOL GetVersionExA(OSVERSIONINFOA *);
+BOOL WriteFile(HANDLE, const void *, DWORD, DWORD *, void *);
+BOOL CloseHandle(HANDLE);
 #endif

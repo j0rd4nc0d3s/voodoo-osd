@@ -14,6 +14,11 @@ void vo_out_init(const char *ini);
 /* Folder in use, without trailing backslash; "" = nothing can be written. */
 const char *vo_out_dir(int kind);
 
+/* The game's executable without folder or extension, safe for a file name. */
+void vo_out_exe(char *out, unsigned size);
+/* How many files of that folder match 'pattern' (the program's own). */
+unsigned vo_out_count(int kind, const char *pattern);
+
 /* Creates a new file <exe>_<date>_<time><tag>[_2.._999].<ext>, never an existing
  * one, if the disk has room for 'need' bytes. 'tag' (up to 11 characters) and
  * 'ext' (up to 4) are the program's own. path must hold MAX_PATH characters.
