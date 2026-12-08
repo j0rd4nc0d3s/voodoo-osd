@@ -5,20 +5,26 @@
  * A/B mode (Shift+1) switches between drawing and only measuring; see "A/B" below. */
 #include "vo_core.h"
 #include "vo_out.h"
+#include "vo_clock.h"
 
 #define MAX_LINES 8
 #define LINE_CHARS VO_LINE_CHARS
 #define UPDATE_MS 500UL
 #define MAX_LOCK_FAILURES 3
-#define PAUSE_10 10000UL       /* A/B ignores gaps of 1 s or more (level loads, Alt+Tab) */
+#define PAUSE_10 10000UL       /* A/B and CPU/wait ignore gaps of 1 s or more (loads, Alt+Tab) */
+#define PAUSE_US 1000000UL
 
 enum { R_AUTO, R_GLIDE, R_LFB };
 
 enum { AB_OFF = -1, AB_MEASURE = 0, AB_DRAWN = 1 };  /* what a frame did */
 
 typedef struct {
-    unsigned long frames, ms, ticks, worst10;   /* ticks: remainder below 1 ms */
+    unsigned long frames, ms, us, worst10;      /* us: remainder below 1 ms */
 } ab_acc_t;
+
+typedef struct {
+    unsigned long ms, us;      /* a total that does not wrap; us < 1000 */
+} total_t;
 
 typedef struct {
     int open;
@@ -32,8 +38,16 @@ typedef struct {
     DWORD t0;
     unsigned long frames;
     unsigned long fps10;
-    LARGE_INTEGER prev;
+    unsigned long prev;        /* clock at the last swap call */
     int prev_ok;
+    unsigned long before;      /* clock just before the real swap */
+    unsigned long back;        /* clock when it returned */
+    int in_swap, back_ok, cpu_ok;
+    unsigned long cpu_us;      /* of the frame being swapped */
+    unsigned long win_n, win_us;              /* frame times of this window */
+    unsigned long win_pairs, win_cpu, win_wait;
+    unsigned long cpu10, wait10;
+    int split_ok;              /* cpu10 and wait10 hold a value */
     unsigned long win_worst10; /* worst frame in the current window, 0.1 ms */
     unsigned long show_worst10;
     unsigned long frame10;     /* average frame time, 0.1 ms */
@@ -68,9 +82,10 @@ static struct {
     ab_acc_t ab_seg;
     ab_acc_t ab_tot[2];        /* indexed by AB_MEASURE / AB_DRAWN */
 
-    /* frame timing (QueryPerformanceCounter, 32-bit math only) */
-    unsigned long qpc_div;     /* counter units per 0.1 ms; 0 = unavailable */
-    unsigned long qpc_ms;      /* counter units per ms (finer: used by A/B) */
+    int hires;                 /* the clock resolves microseconds */
+
+    unsigned long split_frames;
+    total_t cpu_total, wait_total;
 
     unsigned long ram_total_mb, ram_used_mb;
 
@@ -133,10 +148,18 @@ static void build_lines(win_t *v)
     if (g.show_frame) {
         vo_strlcpy(t, sizeof t, "FRAME ");
         cat_fixed1(t, sizeof t, v->frame10);
-        if (g.qpc_div != 0) {
+        if (g.hires) {
             vo_strlcat(t, sizeof t, " MAX ");
             cat_fixed1(t, sizeof t, v->show_worst10 > 99999UL ? 99999UL : v->show_worst10);
         }
+        vo_strlcat(t, sizeof t, " MS");
+        add_line(v, t);
+    }
+    if (g.show_frame && v->split_ok) {
+        vo_strlcpy(t, sizeof t, "CPU ");
+        cat_fixed1(t, sizeof t, v->cpu10 > 99999UL ? 99999UL : v->cpu10);
+        vo_strlcat(t, sizeof t, " WAIT ");
+        cat_fixed1(t, sizeof t, v->wait10 > 99999UL ? 99999UL : v->wait10);
         vo_strlcat(t, sizeof t, " MS");
         add_line(v, t);
     }
@@ -237,20 +260,24 @@ static unsigned long ab_avg_us(const ab_acc_t *a)
 
 static void ab_reset(ab_acc_t *a)
 {
-    a->frames = a->ms = a->ticks = a->worst10 = 0;
+    a->frames = a->ms = a->us = a->worst10 = 0;
 }
 
-static unsigned long ab_ticks_to_t10(unsigned long ticks)   /* 0.1 ms, no overflow */
+static void total_add(total_t *t, unsigned long us)     /* us below 4000 s */
 {
-    return ticks / g.qpc_ms * 10UL + ticks % g.qpc_ms * 10UL / g.qpc_ms;
+    t->us += us;
+    t->ms += t->us / 1000UL;
+    t->us %= 1000UL;
 }
 
-static void ab_add(ab_acc_t *a, unsigned long ticks, unsigned long t10)
+static void ab_add(ab_acc_t *a, unsigned long us)
 {
+    unsigned long t10 = us / 100UL;
+
     a->frames++;
-    a->ticks += ticks;
-    a->ms += a->ticks / g.qpc_ms;
-    a->ticks %= g.qpc_ms;
+    a->us += us;
+    a->ms += a->us / 1000UL;
+    a->us %= 1000UL;
     if (t10 > a->worst10)
         a->worst10 = t10;
 }
@@ -378,30 +405,53 @@ static void poll_hotkeys(DWORD now)
 
 /* ---- frames ---- */
 
-/* Records the frame that just ended. */
+/* Records the frame that just ended and the CPU part of it. */
 static void note_frame_time(win_t *v)
 {
-    LARGE_INTEGER q;
+    unsigned long now = vo_clock_now();
 
-    if (g.qpc_div == 0 || !QueryPerformanceCounter(&q))
-        return;
     if (v->prev_ok) {
-        unsigned long ticks = (unsigned long)(q.LowPart - v->prev.LowPart);
-        unsigned long t10 = ticks / g.qpc_div;
+        unsigned long us = vo_clock_us(now - v->prev);
+        unsigned long t10 = us / 100UL;
 
+        v->win_n++;
+        v->win_us += us;
         if (t10 > v->win_worst10)
             v->win_worst10 = t10;
-        if (g.ab_vk != 0 && g.ab_last != AB_OFF) {
-            unsigned long ab10 = ab_ticks_to_t10(ticks);
-
-            if (ab10 < PAUSE_10) {
-                ab_add(&g.ab_seg, ticks, ab10);
-                ab_add(&g.ab_tot[g.ab_last], ticks, ab10);
-            }
+        if (g.ab_vk != 0 && g.ab_last != AB_OFF && t10 < PAUSE_10) {
+            ab_add(&g.ab_seg, us);
+            ab_add(&g.ab_tot[g.ab_last], us);
         }
     }
-    v->prev = q;
+    v->cpu_ok = v->back_ok;
+    if (v->back_ok)
+        v->cpu_us = vo_clock_us(now - v->back);
+    v->prev = now;
     v->prev_ok = 1;
+}
+
+void vo_core_swapped(void)
+{
+    win_t *v = &g.win[g.slot];
+    unsigned long now, wait;
+
+    if (!v->open || !v->in_swap)
+        return;
+    v->in_swap = 0;
+    now = vo_clock_now();
+    wait = vo_clock_us(now - v->before);
+    v->back = now;
+    v->back_ok = 1;
+    if (!v->cpu_ok)
+        return;
+    v->win_pairs++;
+    v->win_cpu += v->cpu_us;
+    v->win_wait += wait;
+    if (v->cpu_us < PAUSE_US && wait < PAUSE_US) {
+        g.split_frames++;
+        total_add(&g.cpu_total, v->cpu_us);
+        total_add(&g.wait_total, wait);
+    }
 }
 
 static void update_window(win_t *v, DWORD now, DWORD el)
@@ -409,8 +459,20 @@ static void update_window(win_t *v, DWORD now, DWORD el)
     MEMORYSTATUS ms;
     FxU32 w = 0, h = 0;
 
-    v->fps10 = v->frames * 10000UL / el;
-    v->frame10 = el * 10UL / v->frames;
+    if (g.hires && v->win_us != 0) {
+        v->fps10 = vo_muldiv(v->win_n, 10000000UL, v->win_us);
+        v->frame10 = v->win_us / v->win_n / 100UL;
+    } else {
+        v->fps10 = v->frames * 10000UL / el;
+        v->frame10 = el * 10UL / v->frames;
+    }
+    v->split_ok = g.hires && v->win_pairs != 0;
+    if (v->split_ok) {
+        v->cpu10 = v->win_cpu / v->win_pairs / 100UL;
+        v->wait10 = v->win_wait / v->win_pairs / 100UL;
+    }
+    v->win_n = v->win_us = 0;
+    v->win_pairs = v->win_cpu = v->win_wait = 0;
     v->show_worst10 = v->win_worst10;
     if (v->fps10 < g.fps_min10)
         g.fps_min10 = v->fps10;
@@ -471,6 +533,10 @@ void vo_core_swap(int interval)
     }
     if (draw)
         draw_overlay(v);
+    if (g.hires) {
+        v->before = vo_clock_now();
+        v->in_swap = 1;
+    }
 }
 
 /* ---- windows and boards ---- */
@@ -515,6 +581,9 @@ void vo_core_open(FxU32 w, FxU32 h, int buffers, int bytes_per_pixel,
                  (unsigned long)(buffers > 0 && buffers <= 8 ? buffers : 0);
     v->refresh_hz = refresh >= 0 && refresh < 9 ? hz[refresh] : 0;
     v->prev_ok = 0;
+    v->back_ok = v->in_swap = v->split_ok = 0;
+    v->win_n = v->win_us = 0;
+    v->win_pairs = v->win_cpu = v->win_wait = 0;
     v->win_worst10 = 0;
     v->nlines = 0;
     v->lock_failures = 0;
@@ -539,6 +608,17 @@ static void log_fixed(const char *msg, unsigned long v10)
     vo_log_s(msg, t);
 }
 
+/* Average of a total over the split frames, in ms with two decimals. */
+static void log_ms2(const char *msg, const total_t *total)
+{
+    char t[LINE_CHARS];
+    unsigned long us = vo_muldiv(total->ms, 1000UL, g.split_frames);
+
+    t[0] = '\0';
+    cat_fixed2(t, sizeof t, (us + 5UL) / 10UL);
+    vo_log_s(msg, t);
+}
+
 /* Written once per session: a few integer divisions and three log lines. */
 static void log_summary(void)
 {
@@ -556,8 +636,12 @@ static void log_summary(void)
     log_fixed("session fps average: ", f * 10000UL / m);
     log_fixed("session fps min (500 ms window): ", g.fps_min10);
     log_fixed("session fps max (500 ms window): ", g.fps_max10);
-    if (g.qpc_div != 0)
+    if (g.hires)
         log_fixed("session worst frame ms: ", g.worst_all10);
+    if (g.split_frames != 0) {
+        log_ms2("session cpu ms average: ", &g.cpu_total);
+        log_ms2("session swap wait ms average: ", &g.wait_total);
+    }
 }
 
 void vo_overlay_shutdown(void)
@@ -744,18 +828,11 @@ int vo_core_config(const char *ini)
     g.ab_last = AB_OFF;
     g.ab_seg_mode = AB_OFF;
     g.fps_min10 = 0xFFFFFFFFUL;
-    {
-        LARGE_INTEGER f;
-
-        if (QueryPerformanceFrequency(&f) && f.HighPart == 0) {
-            g.qpc_div = f.LowPart / 10000UL;   /* counter units per 0.1 ms */
-            g.qpc_ms = f.LowPart / 1000UL;
-        }
-        if (g.qpc_div == 0)
-            vo_log("overlay: no usable high-resolution timer; worst frame and A/B disabled");
-    }
-    if (g.qpc_div == 0)
+    g.hires = vo_clock_init();
+    if (!g.hires) {
+        vo_log("overlay: no high-resolution timer; worst frame, CPU/wait and A/B disabled");
         g.ab_vk = 0;
+    }
 
     return 1;
 }

@@ -37,8 +37,10 @@ void vo_log_n(const char *m, unsigned long v) { char n[16]; sprintf(n, "%lu", v)
 
 static char keys[256];
 SHORT GetAsyncKeyState(int vk) { return keys[vk & 255] ? (SHORT)0x8000 : 0; }
-BOOL QueryPerformanceFrequency(LARGE_INTEGER *f) { f->QuadPart = 1193182; return 1; }
-BOOL QueryPerformanceCounter(LARGE_INTEGER *c) { c->QuadPart = (long long)fake_tick * 1193; return 1; }
+static long long qpc_freq = 1000000;     /* 0 = no high-resolution counter */
+BOOL QueryPerformanceFrequency(LARGE_INTEGER *f) { f->QuadPart = qpc_freq; return qpc_freq != 0; }
+BOOL QueryPerformanceCounter(LARGE_INTEGER *c)
+{ c->QuadPart = (long long)fake_tick * (qpc_freq / 1000); return 1; }
 void GlobalMemoryStatus(MEMORYSTATUS *m) { m->dwTotalPhys = 128u << 20; m->dwAvailPhys = 83u << 20; }
 static const char *ini_renderer = "lfb", *ini_corner = "tl", *ini_color = "white";
 DWORD GetPrivateProfileStringA(const char *s, const char *k, const char *d, char *o, DWORD n, const char *f)
@@ -54,7 +56,8 @@ static unsigned short fb[W * H];
 static DWORD lock_cost_ms;
 static int swap_interval = 0;
 static int real_swaps, locks, unlocks, lock_ok = 1, origin = GR_ORIGIN_UPPER_LEFT;
-static void FX_CALL f_swap(int i) { (void)i; real_swaps++; }
+static DWORD swap_cost_ms;          /* time spent waiting inside the real swap */
+static void FX_CALL f_swap(int i) { (void)i; real_swaps++; fake_tick += swap_cost_ms; }
 static FxBool FX_CALL f_query(GrHwConfiguration *h) { (void)h; return 1; }
 static void FX_CALL f_select(int w) { (void)w; }
 static FxBool FX_CALL f_winopen(FxU32 a, GrScreenResolution_t b, GrScreenRefresh_t c,
@@ -335,7 +338,8 @@ static void test_renderers(void)
     int i, l;
     /* the longest lines the overlay can really build */
     static const char *const worst[] = {
-        "FPS 9999.9", "FRAME 9999.9 MAX 9999.9 MS", "GLIDE 8888.8888.8888.888",
+        "FPS 9999.9", "FRAME 9999.9 MAX 9999.9 MS", "CPU 9999.9 WAIT 9999.9 MS",
+        "GLIDE 8888.8888.8888.888",
         "2X VOODOO RUSH 88MB SLI OFF", "1600X1200 120HZ", "TEX 88.8/88MB FB 88.8/88MB",
         "RAM 8888/8888MB" };
 
@@ -366,7 +370,7 @@ static void test_renderers(void)
     memset(full, 0, sizeof full);
     for (i = 0; i < (int)(sizeof worst / sizeof worst[0]); i++)
         strncpy(full[i], worst[i], LINE_CHARS - 1);
-    vo_scene_build(&sc, full, 7, &plain, 640, 480);
+    vo_scene_build(&sc, full, 8, &plain, 640, 480);
     CHECK(sc.n > 100 && sc.n < VO_MAX_RECTS);
     for (i = 0; i < MAX_LINES; i++)         /* an impossible screen full of '#' */
         memset(full[i], '#', LINE_CHARS - 1);
@@ -398,11 +402,11 @@ static void test_boards(void)
     ((fn_dlmip)hook("_grTexDownloadMipMap@16"))(0, 0, 0, &ti);
     CHECK(g.win[1].tex_top[0] == 0x100000UL && g.win[0].tex_top[0] == 0);
     run_frames(60, 10);
-    CHECK(strcmp(g.win[1].line[3], "VOODOO2 2MB SLI OFF BOARD 2/2") == 0);
+    CHECK(strcmp(g.win[1].line[4], "VOODOO2 2MB SLI OFF BOARD 2/2") == 0);
     CHECK(g.win[0].nlines == 0);
     ((fn_select)hook("_grSstSelect@4"))(0);
     run_frames(60, 10);
-    CHECK(strcmp(g.win[0].line[3], "VOODOO2 4MB SLI OFF BOARD 1/2") == 0);
+    CHECK(strcmp(g.win[0].line[4], "VOODOO2 4MB SLI OFF BOARD 1/2") == 0);
     ((fn_select)hook("_grSstSelect@4"))(99);        /* out of range: board 0 */
     CHECK(g.slot == 0);
 
@@ -412,6 +416,50 @@ static void test_boards(void)
 
     ((fn_void)hook("_grGlideShutdown@0"))();
     CHECK(!g.win[0].open && !g.win[1].open && g.slot == 0);
+}
+
+static void test_clock(void)
+{
+    CHECK(vo_muldiv(1193182, 1000000, 1193182) == 1000000);
+    CHECK(vo_muldiv(0xFFFFFFFFUL, 1000, 1000) == 0xFFFFFFFFUL);
+    CHECK(vo_muldiv(0xFFFFFFFFUL, 1000000, 999999) == 0xFFFFFFFFUL);   /* saturates */
+    CHECK(vo_muldiv(5, 5, 0) == 0xFFFFFFFFUL);
+    qpc_freq = 1193182;                       /* the PC timer of Windows 9x */
+    CHECK(vo_clock_init() && vo_clock_us(1193182) == 1000000 && vo_clock_us(11932) == 10000);
+    qpc_freq = 0;                             /* none: milliseconds */
+    fake_tick = 1234;
+    CHECK(!vo_clock_init() && vo_clock_now() == 1234 && vo_clock_us(16) == 16000);
+    CHECK(vo_clock_us(0xFFFFFFFFUL) == 0xFFFFFFFFUL);
+    qpc_freq = 1000000;
+    CHECK(vo_clock_init());
+}
+
+/* 6 ms of game, then 4 ms waiting inside the swap. */
+static void test_cpu_wait(void)
+{
+    restart("lfb", NULL, NULL);
+    swap_cost_ms = 4;
+    CHECK(((fn_winopen)hook("_grSstWinOpen@28"))(0, 0, 0, 0, 0, 2, 1) == 1);
+    run_frames(200, 6);
+    CHECK(strcmp(g.win[0].line[0], "FPS 100.0") == 0);
+    CHECK(strcmp(g.win[0].line[1], "FRAME 10.0 MAX 10.0 MS") == 0);
+    CHECK(strcmp(g.win[0].line[2], "CPU 6.0 WAIT 4.0 MS") == 0);
+    run_frames(1, 5000);                      /* a level load is left out of the session */
+    ((fn_void)hook("_grSstWinClose@0"))();
+    CHECK(count("session cpu ms average: 6.00") == 1);
+    CHECK(count("session swap wait ms average: 4.00") == 1);
+
+    qpc_freq = 0;                             /* without the counter: no split */
+    restart("lfb", NULL, NULL);
+    CHECK(((fn_winopen)hook("_grSstWinOpen@28"))(0, 0, 0, 0, 0, 2, 1) == 1);
+    run_frames(200, 6);
+    CHECK(strcmp(g.win[0].line[0], "FPS 100.0") == 0);
+    CHECK(strcmp(g.win[0].line[1], "FRAME 10.0 MS") == 0);
+    CHECK(strncmp(g.win[0].line[2], "GLIDE", 5) == 0);
+    ((fn_void)hook("_grSstWinClose@0"))();
+    CHECK(count("session cpu ms") == 0);
+    qpc_freq = 1000000;
+    swap_cost_ms = 0;
 }
 
 int main(void)
@@ -447,14 +495,15 @@ int main(void)
 
     memset(fb, 0, sizeof fb);
     run_frames(60, 10);   /* 600 ms at 10 ms/frame = 100 FPS */
-    CHECK(g.win[0].nlines == 7);
+    CHECK(g.win[0].nlines == 8);
     CHECK(strcmp(g.win[0].line[0], "FPS 100.0") == 0);
     CHECK(strcmp(g.win[0].line[1], "FRAME 10.0 MAX 10.0 MS") == 0);
-    CHECK(strcmp(g.win[0].line[2], "GLIDE 2.56.0.459") == 0);
-    CHECK(strcmp(g.win[0].line[3], "2X VOODOO2 12MB SLI") == 0);
-    CHECK(strcmp(g.win[0].line[4], "320X200 60HZ") == 0);
-    CHECK(strcmp(g.win[0].line[5], "TEX 3.0/8MB FB 0.2/4MB") == 0);
-    CHECK(strcmp(g.win[0].line[6], "RAM 45/128MB") == 0);
+    CHECK(strcmp(g.win[0].line[2], "CPU 10.0 WAIT 0.0 MS") == 0);
+    CHECK(strcmp(g.win[0].line[3], "GLIDE 2.56.0.459") == 0);
+    CHECK(strcmp(g.win[0].line[4], "2X VOODOO2 12MB SLI") == 0);
+    CHECK(strcmp(g.win[0].line[5], "320X200 60HZ") == 0);
+    CHECK(strcmp(g.win[0].line[6], "TEX 3.0/8MB FB 0.2/4MB") == 0);
+    CHECK(strcmp(g.win[0].line[7], "RAM 45/128MB") == 0);
     CHECK(locks == unlocks && locks == 11);   /* text appears after the first 500 ms */
     CHECK(real_swaps == 63);
     CHECK(lit(0, 0, 200, 70) > 100);          /* text is in the top-left corner */
@@ -466,8 +515,8 @@ int main(void)
     build_lines(&g.win[0]);
     memset(fb, 0, sizeof fb);
     run_frames(1, 10);
-    CHECK(lit(0, 0, 200, 100) > 100);
-    CHECK(lit(0, 100, W, H - 100) == 0);
+    CHECK(lit(0, 0, 200, 130) > 100);
+    CHECK(lit(0, 130, W, H - 130) == 0);
     if (getenv("VO_TEST_DUMP")) {   /* ASCII view of the top-left corner */
         int x, y;
         for (y = 0; y < 44; y++) {
@@ -481,8 +530,8 @@ int main(void)
     /* without SLI the single board holds all the buffers */
     g.win[0].card.sli = 0;
     build_lines(&g.win[0]);
-    CHECK(strcmp(g.win[0].line[3], "VOODOO2 12MB SLI OFF") == 0);
-    CHECK(strcmp(g.win[0].line[5], "TEX 3.0/8MB FB 0.4/4MB") == 0);
+    CHECK(strcmp(g.win[0].line[4], "VOODOO2 12MB SLI OFF") == 0);
+    CHECK(strcmp(g.win[0].line[6], "TEX 3.0/8MB FB 0.4/4MB") == 0);
     g.win[0].card.sli = 1;
     build_lines(&g.win[0]);
 
@@ -546,6 +595,8 @@ int main(void)
     test_style();
     test_renderers();
     test_boards();
+    test_clock();
+    test_cpu_wait();
     printf(failed ? "%d FAILED\n" : "all overlay tests passed\n", failed);
     return failed != 0;
 }

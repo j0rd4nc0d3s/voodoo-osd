@@ -310,6 +310,13 @@ log_has "ab segment 3 (overlay): "
 cost_between 2.0 6.0
 same_image "bg-lfb-sli0.bmp"
 
+# CPU and wait: the fake game does almost nothing, the fake swap takes 10 ms
+run_game cpu-wait "" SELFTEST_FRAMES=300 FAKEGLIDE_SWAP_US=10000
+v=$(tr -d '\r' < "$dir/glideovl.log" | sed -n 's/^session swap wait ms average: //p')
+awk -v v="${v:-0}" 'BEGIN { exit !(v >= 9.5 && v <= 16) }' || fail "swap wait '$v' ms, expected ~10"
+v=$(tr -d '\r' < "$dir/glideovl.log" | sed -n 's/^session cpu ms average: //p')
+awk -v v="${v:-99}" 'BEGIN { exit !(v >= 0 && v <= 5) }' || fail "cpu time '$v' ms, expected ~0"
+
 # without Shift+1 the log says nothing about A/B
 # shellcheck disable=SC2086
 run_game ab-unused "$fixed" $timing

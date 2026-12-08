@@ -33,5 +33,6 @@ void vo_core_reset(void);                   /* Glide shut down: every slot */
 void vo_core_card(int slot, const vo_card *c);
 void vo_core_tex(int tmu, FxU32 end);
 void vo_core_swap(int interval);            /* call just before the real swap */
+void vo_core_swapped(void);                 /* call when the real swap returns */
 
 #endif

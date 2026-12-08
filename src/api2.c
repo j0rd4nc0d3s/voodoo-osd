@@ -111,11 +111,15 @@ static void keep_hw(const GrHwConfiguration *hw)
 
 static void FX_CALL hk_swap(int interval)
 {
-    if (!vo_layer_inner())
+    int inner = vo_layer_inner();
+
+    if (!inner)
         vo_core_swap(interval);
     vo_layer_enter();
     a.swap(interval);
     vo_layer_leave();
+    if (!inner)
+        vo_core_swapped();
 }
 
 static FxBool FX_CALL hk_query(GrHwConfiguration *hw)

@@ -109,6 +109,7 @@ What each line means:
 ```
 FPS 60.0                    frames per second, updated every half second
 FRAME 16.7 MAX 33.4 MS      average frame time and the worst frame of that half second
+CPU 5.1 WAIT 11.6 MS        game time between swaps / time inside grBufferSwap
 GLIDE 2.56.0.459            version of the real Glide DLL
 2X VOODOO2 12MB SLI         card, memory of ONE board, SLI on/off ("2X" = two boards in SLI)
 1024X768 60HZ               resolution and refresh rate requested by the game
@@ -120,8 +121,10 @@ Notes:
 
 - **SLI:** textures are duplicated on both boards, so the texture total is that of one board (8 MB on a 12 MB Voodoo2). The frame buffer is split between the boards, so each one holds half of it.
 - **Texture "used" is an estimate:** the highest texture address the game has written, because Glide 2.x does not report real usage. **Frame buffer used is exact** (buffers × width × height × 2 bytes).
+- **CPU and WAIT** split the frame: CPU runs from the return of one `grBufferSwap` to the next call (the game and its Glide calls), WAIT is the time inside the swap (the card, or vsync). It is an indication, not a profiler: Glide queues swaps, and a game that waits by itself (`grBufferNumPending`, `grSstIdle`, LFB reads) shows that wait as CPU. The overlay's own drawing is in neither figure.
+- Times come from `QueryPerformanceCounter`, in microseconds. Without it, frame times fall back to millisecond-counted averages and the worst frame, CPU/WAIT and A/B are not available.
 - **Worst frame** shows stutter that the FPS average hides.
-- A short session summary (average / min / max FPS and worst frame) is written to `glideovl.log` when the game closes.
+- A short session summary (average / min / max FPS, worst frame, average CPU and swap wait) is written to `glideovl.log` when the game closes.
 
 If something looks wrong, open `glideovl.log` (next to the DLL). A healthy start looks like this:
 

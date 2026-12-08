@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- CPU time and swap wait: an overlay line (with `frametime=1`) and their session averages in `glideovl.log`. Frame times and FPS now come from `QueryPerformanceCounter` in microseconds.
 - `[output] benchmarks_dir` and `screenshots_dir` in `glideovl.ini`: where the upcoming benchmark and screenshot features will save their files (default: `voodoo-osd\Benchmarks` and `voodoo-osd\Screenshots` next to the DLL). The folders are validated and created when the game starts.
 
 ## [0.2.0] - 2026-12-08
