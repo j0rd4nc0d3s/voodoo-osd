@@ -33,6 +33,12 @@
 
 *(Resumen en español al final.)*
 
+<p align="center">
+  <img src="img/overlay.jpg" alt="The overlay in Unreal Gold: FPS, 1% and 0.1% lows, texture and frame buffer memory, Glide version and card, in the top left corner" width="100%">
+  <br>
+  <i>Unreal Gold at 1024x768 on a Voodoo2 SLI pair, saved with the screenshot key and <code>include_overlay=1</code>. The lows show <code>--</code> during the first 20 seconds.</i>
+</p>
+
 ## Contents
 
 [Features](#features) · [Cards](#supported-cards) · [Install](#installation) · [Using it](#using-it) · [Performance](#performance-impact) · [Statistics](#session-statistics) · [Benchmarks](#benchmark-recording) · [Screenshots](#screenshots-and-gamma) · [Drawing](#how-the-overlay-is-drawn) · [Cost](#measuring-the-overlays-cost) · [Configuration](#configuration-glideovlini) · [Verify a download](#verifying-a-download) · [Compatibility](#compatibility) · [Building](#building) · [Security](#security) · [Español](#resumen-en-español)
