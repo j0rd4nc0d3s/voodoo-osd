@@ -14,7 +14,8 @@ NR == FNR { impl[$0] = 1; next }
     if ($0 in impl) { done[$0] = 1; real[nr++] = $0 } else stub[ns++] = $0
 }
 END {
-    for (i in impl) if (!(i in done)) {
+    # a family's list may lack some of what the fake implements (-v partial=1)
+    for (i in impl) if (!(i in done) && !partial) {
         print "gen-fake: not in exports.lst: " i > "/dev/stderr"
         exit 1
     }

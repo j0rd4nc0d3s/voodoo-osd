@@ -5,6 +5,9 @@
  * The buffers are kept as seen on screen (row 0 = top) whatever the origin.
  *
  * Environment:
+ *   FAKEGLIDE_FAMILY   0 Voodoo2 (default), 1 Voodoo Graphics, 2 Voodoo Rush,
+ *                      3 Banshee or later (poses as an SST-1, like the real one)
+ *   FAKEGLIDE_BOARDS   1 or 2 boards (default 1)
  *   FAKEGLIDE_SLI      1 = report an SLI pair (default 0)
  *   FAKEGLIDE_SWAP_US  microseconds every grBufferSwap takes (default 0)
  *   FAKEGLIDE_LOCK_US  microseconds every grLfbLock takes (default 0)
@@ -209,26 +212,41 @@ static void dump_stats(void)
 void __stdcall fk_grGlideInit(void) { n_init++; }
 void __stdcall fk_grGlideShutdown(void) { n_shutdown++; }
 
+static void board(GrHwConfiguration *hw, int n, unsigned long family)
+{
+    GrVoodooConfig_t *v = &hw->SSTs[n].sstBoard.VoodooConfig;
+
+    if (family == 2) {
+        hw->SSTs[n].type = GR_SSTTYPE_SST96;
+        hw->SSTs[n].sstBoard.SST96Config.fbRam = 2;
+        hw->SSTs[n].sstBoard.SST96Config.nTexelfx = 1;
+        hw->SSTs[n].sstBoard.SST96Config.tmuConfig.tmuRam = 4;
+        return;
+    }
+    hw->SSTs[n].type = family == 0 ? GR_SSTTYPE_Voodoo2 : GR_SSTTYPE_VOODOO;
+    v->fbRam = family == 1 ? 2 : (family == 3 ? 16 : 4);
+    v->fbiRev = 2;
+    v->nTexelfx = family == 1 ? 1 : 2;
+    v->sliDetect = env_num("FAKEGLIDE_SLI", 0) != 0;
+    v->tmuConfig[0].tmuRam = family == 3 ? 2 : (family == 1 ? 2 : 4);
+    v->tmuConfig[1].tmuRam = v->tmuConfig[0].tmuRam;
+}
+
 FxBool __stdcall fk_grSstQueryHardware(GrHwConfiguration *hw)
 {
     unsigned char *p = (unsigned char *)hw;
-    GrVoodooConfig_t *v;
+    unsigned long family = env_num("FAKEGLIDE_FAMILY", 0);
     unsigned i;
+    int n;
 
     n_query++;
     if (hw == NULL)
         return FXFALSE;
     for (i = 0; i < sizeof *hw; i++)
         p[i] = 0;
-    hw->num_sst = 1;
-    hw->SSTs[0].type = GR_SSTTYPE_Voodoo2;
-    v = &hw->SSTs[0].sstBoard.VoodooConfig;
-    v->fbRam = 4;
-    v->fbiRev = 2;
-    v->nTexelfx = 2;
-    v->sliDetect = env_num("FAKEGLIDE_SLI", 0) != 0;
-    v->tmuConfig[0].tmuRam = 4;
-    v->tmuConfig[1].tmuRam = 4;
+    hw->num_sst = env_num("FAKEGLIDE_BOARDS", 1) == 2 ? 2 : 1;
+    for (n = 0; n < hw->num_sst; n++)
+        board(hw, n, family);
     return FXTRUE;
 }
 

@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Card identification for every 3dfx family under Glide 2.x: Voodoo, Voodoo Rush, Voodoo2, Banshee, Voodoo3 and Voodoo4/5, with the board in use when there are several. For Banshee and later the model comes from the PCI bus and no memory size is shown (their Glide 2.x runtime reports made-up figures).
 - Export lists per card family (`exports/`), generated from the official drivers; `glide2x.dll` now exports their union. A function the installed driver lacks is a stub that returns 0, and `glideovl.log` names each one.
 - Overlay options in `glideovl.ini`: `corner`, `margin`, `color` and a semi-transparent `background` (on by default).
 - `[overlay] renderer = auto | glide | lfb`, with fallback to `lfb` if the Glide renderer cannot start.
@@ -17,6 +18,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- Each board keeps its own window and statistics, so the overlay follows `grSstSelect`; closing, reopening or restarting Glide starts clean.
 - Automatic text size (`size=0`) now follows the resolution in whole multiples of the font: 200% from 720 lines.
 - The overlay is now drawn with Glide's own untextured triangles instead of locking the frame buffer every frame; the previous method remains as `renderer=lfb`. The Glide state is saved and restored around the drawing, and no texture memory is used.
 - `glideovl.log` now starts over when less than 8 KiB of its 32 KiB limit is free, so the results of a session are not cut off.

@@ -5,6 +5,9 @@
 #include <string.h>
 #include "vo.h"
 #include "../src/overlay.c"
+#include "../src/api2.c"
+
+unsigned vo_pci_scan(void) { return 0; }
 
 /* ---- fakes for the Win32 / proxy services ---- */
 static DWORD fake_tick;
@@ -52,6 +55,7 @@ static void FX_CALL f_select(int w) { (void)w; }
 static FxBool FX_CALL f_winopen(FxU32 a, GrScreenResolution_t b, GrScreenRefresh_t c,
     GrColorFormat_t d, GrOriginLocation_t e, int f, int g2) { (void)a;(void)b;(void)c;(void)d;(void)e;(void)f;(void)g2; return 1; }
 static void FX_CALL f_winclose(void) {}
+static void FX_CALL f_shutdown(void) {}
 static void FX_CALL f_dlmip(GrChipID_t t, FxU32 s, FxU32 e, GrTexInfo *i) { (void)t;(void)s;(void)e;(void)i; }
 static void FX_CALL f_dllevel(GrChipID_t t, FxU32 s, GrLOD_t a, GrLOD_t b, GrAspectRatio_t c,
     GrTextureFormat_t d, FxU32 e, void *p) { (void)t;(void)s;(void)a;(void)b;(void)c;(void)d;(void)e;(void)p; }
@@ -96,6 +100,7 @@ static struct { const char *name; void *fn; } reals[] = {
     {"_grSstOrigin@4", f_any1}, {"_grClipWindow@16", f_any4},
     {"_grBufferSwap@4", f_swap}, {"_grSstQueryHardware@4", f_query}, {"_grSstSelect@4", f_select},
     {"_grSstWinOpen@28", f_winopen}, {"_grSstWinClose@0", f_winclose},
+    {"_grGlideShutdown@0", f_shutdown},
     {"_grTexDownloadMipMap@16", f_dlmip}, {"_grTexDownloadMipMapLevel@32", f_dllevel},
     {"_grTexTextureMemRequired@8", f_memreq}, {"_grTexCalcMemRequired@16", f_calc},
     {"_grLfbLock@24", f_lock}, {"_grLfbUnlock@8", f_unlock},
@@ -161,7 +166,7 @@ static void test_ab(void)
 
     logbuf[0] = '\0';
     lock_cost_ms = 2;
-    g.lock_failures = 0;
+    g.win[0].lock_failures = 0;
     CHECK(((fn_winopen)hook("_grSstWinOpen@28"))(0, 0, 0, 0, 0, 2, 1) == 1);
     run_frames(200, 8);                     /* overlay drawn (after the first 500 ms) */
     CHECK(count("ab ") == 0);               /* nothing is logged until Shift+1 is used */
@@ -191,7 +196,7 @@ static void test_ab(void)
     run_frames(1, 5000);                    /* a level load is not a frame time */
     run_frames(10, 8);
 
-    ((fn_winclose)hook("_grSstWinClose@0"))();
+    ((fn_void)hook("_grSstWinClose@0"))();
     CHECK(count("ab segment 3 (overlay): ") == 1);
     /* 200 frames of 8 ms plus the 40 ms one in which Shift+1 was pressed */
     CHECK(strstr(logbuf, "201 frames, fps 122.5, frame ms avg 8.16 worst 40.0") != NULL);
@@ -208,7 +213,7 @@ static void test_ab(void)
     swap_interval = 1;
     CHECK(((fn_winopen)hook("_grSstWinOpen@28"))(0, 0, 0, 0, 0, 2, 1) == 1);
     run_frames(100, 8);
-    ((fn_winclose)hook("_grSstWinClose@0"))();
+    ((fn_void)hook("_grSstWinClose@0"))();
     CHECK(count("ab: no comparison, both modes are needed") == 1);
     CHECK(count("ab overlay cost: ") == 0);
     swap_interval = 0;
@@ -245,6 +250,7 @@ static void restart(const char *renderer, const char *miss1, const char *miss2)
     nhooks = 0;
     logbuf[0] = '\0';
     memset(&g, 0, sizeof g);
+    memset(&a, 0, sizeof a);
     vo_overlay_init("x.ini", "x.dll");
 }
 
@@ -336,7 +342,7 @@ static void test_renderers(void)
     CHECK(g.renderer == R_GLIDE && count("invalid") == 0);
 
     restart("auto", NULL, NULL);
-    CHECK(g.renderer == R_GLIDE && nhooks == 7);
+    CHECK(g.renderer == R_GLIDE && nhooks == 8);
     CHECK(((fn_winopen)hook("_grSstWinOpen@28"))(0, 0, 0, 0, 0, 2, 1) == 1);
     l = locks;
     run_frames(60, 10);
@@ -344,7 +350,7 @@ static void test_renderers(void)
     CHECK(state_gets > 0 && state_gets == state_sets && tris_outside_state == 0);
 
     restart("glide", "_grDrawTriangle@12", NULL);
-    CHECK(g.renderer == R_LFB && nhooks == 7);
+    CHECK(g.renderer == R_LFB && nhooks == 8);
     CHECK(count("the Glide renderer cannot start") == 1 && count("overlay: renderer lfb") == 1);
 
     restart("auto", "_grDrawTriangle@12", "_grLfbLock@24");
@@ -364,13 +370,52 @@ static void test_renderers(void)
     restart("lfb", NULL, NULL);
 }
 
+/* Two boards without SLI: each has its own window and text; shutdown forgets all. */
+static void test_boards(void)
+{
+    GrHwConfiguration hw;
+    GrTexInfo ti;
+    int i;
+
+    restart("lfb", NULL, NULL);
+    memset(&hw, 0, sizeof hw);
+    memset(&ti, 0, sizeof ti);
+    hw.num_sst = 2;
+    for (i = 0; i < 2; i++) {
+        hw.SSTs[i].type = GR_SSTTYPE_Voodoo2;
+        hw.SSTs[i].sstBoard.VoodooConfig.fbRam = i == 0 ? 4 : 2;
+    }
+    CHECK(((fn_query)hook("_grSstQueryHardware@4"))(&hw) == 1);
+    for (i = 0; i < 2; i++) {
+        ((fn_select)hook("_grSstSelect@4"))(i);
+        CHECK(((fn_winopen)hook("_grSstWinOpen@28"))(0, 0, 0, 0, 0, 2, 1) == 1);
+    }
+    ((fn_dlmip)hook("_grTexDownloadMipMap@16"))(0, 0, 0, &ti);
+    CHECK(g.win[1].tex_top[0] == 0x100000UL && g.win[0].tex_top[0] == 0);
+    run_frames(60, 10);
+    CHECK(strcmp(g.win[1].line[3], "VOODOO2 2MB SLI OFF BOARD 2/2") == 0);
+    CHECK(g.win[0].nlines == 0);
+    ((fn_select)hook("_grSstSelect@4"))(0);
+    run_frames(60, 10);
+    CHECK(strcmp(g.win[0].line[3], "VOODOO2 4MB SLI OFF BOARD 1/2") == 0);
+    ((fn_select)hook("_grSstSelect@4"))(99);        /* out of range: board 0 */
+    CHECK(g.slot == 0);
+
+    g.win[0].lock_failures = MAX_LOCK_FAILURES;     /* a reopen starts clean */
+    CHECK(((fn_winopen)hook("_grSstWinOpen@28"))(0, 0, 0, 0, 0, 2, 1) == 1);
+    CHECK(g.win[0].lock_failures == 0 && g.win[0].nlines == 0);
+
+    ((fn_void)hook("_grGlideShutdown@0"))();
+    CHECK(!g.win[0].open && !g.win[1].open && g.slot == 0);
+}
+
 int main(void)
 {
     GrHwConfiguration hw;
     GrTexInfo ti;
 
     vo_overlay_init("x.ini", "x.dll");
-    CHECK(nhooks == 7);
+    CHECK(nhooks == 8);
     CHECK(strcmp(g.version, "2.56.0.459") == 0);
 
     /* before window open nothing is drawn but the real swap is still called */
@@ -388,23 +433,23 @@ int main(void)
     CHECK(((fn_query)hook("_grSstQueryHardware@4"))(&hw) == 1);
     ((fn_select)hook("_grSstSelect@4"))(0);
     CHECK(((fn_winopen)hook("_grSstWinOpen@28"))(0, 0, 0, 0, 0, 2, 1) == 1);
-    CHECK(g.w == W && g.h == H);
+    CHECK(g.win[0].w == W && g.win[0].h == H);
 
     memset(&ti, 0, sizeof ti);
     ((fn_dlmip)hook("_grTexDownloadMipMap@16"))(0, 0x100000, 0, &ti);          /* top = 2 MB */
     ((fn_dllevel)hook("_grTexDownloadMipMapLevel@32"))(1, 0x80000, 0, 0, 0, 0, 0, NULL); /* 1 MB */
-    CHECK(g.tex_top[0] == 0x200000UL && g.tex_top[1] == 0x100000UL);
+    CHECK(g.win[0].tex_top[0] == 0x200000UL && g.win[0].tex_top[1] == 0x100000UL);
 
     memset(fb, 0, sizeof fb);
     run_frames(60, 10);   /* 600 ms at 10 ms/frame = 100 FPS */
-    CHECK(g.nlines == 7);
-    CHECK(strcmp(g.line[0], "FPS 100.0") == 0);
-    CHECK(strcmp(g.line[1], "FRAME 10.0 MAX 10.0 MS") == 0);
-    CHECK(strcmp(g.line[2], "GLIDE 2.56.0.459") == 0);
-    CHECK(strcmp(g.line[3], "2X VOODOO2 12MB SLI") == 0);
-    CHECK(strcmp(g.line[4], "320X200 60HZ") == 0);
-    CHECK(strcmp(g.line[5], "TEX 3.0/8MB FB 0.2/4MB") == 0);
-    CHECK(strcmp(g.line[6], "RAM 45/128MB") == 0);
+    CHECK(g.win[0].nlines == 7);
+    CHECK(strcmp(g.win[0].line[0], "FPS 100.0") == 0);
+    CHECK(strcmp(g.win[0].line[1], "FRAME 10.0 MAX 10.0 MS") == 0);
+    CHECK(strcmp(g.win[0].line[2], "GLIDE 2.56.0.459") == 0);
+    CHECK(strcmp(g.win[0].line[3], "2X VOODOO2 12MB SLI") == 0);
+    CHECK(strcmp(g.win[0].line[4], "320X200 60HZ") == 0);
+    CHECK(strcmp(g.win[0].line[5], "TEX 3.0/8MB FB 0.2/4MB") == 0);
+    CHECK(strcmp(g.win[0].line[6], "RAM 45/128MB") == 0);
     CHECK(locks == unlocks && locks == 11);   /* text appears after the first 500 ms */
     CHECK(real_swaps == 63);
     CHECK(lit(0, 0, 200, 70) > 100);          /* text is in the top-left corner */
@@ -413,7 +458,7 @@ int main(void)
 
     /* bigger text (150%) is taller and still confined to the top-left */
     g.style.size = 150;
-    build_lines();
+    build_lines(&g.win[0]);
     memset(fb, 0, sizeof fb);
     run_frames(1, 10);
     CHECK(lit(0, 0, 200, 100) > 100);
@@ -426,15 +471,15 @@ int main(void)
         }
     }
     g.style.size = 0;
-    build_lines();
+    build_lines(&g.win[0]);
 
     /* without SLI the single board holds all the buffers */
-    g.hw.SSTs[0].sstBoard.VoodooConfig.sliDetect = 0;
-    build_lines();
-    CHECK(strcmp(g.line[3], "VOODOO2 12MB SLI OFF") == 0);
-    CHECK(strcmp(g.line[5], "TEX 3.0/8MB FB 0.4/4MB") == 0);
-    g.hw.SSTs[0].sstBoard.VoodooConfig.sliDetect = 1;
-    build_lines();
+    g.win[0].card.sli = 0;
+    build_lines(&g.win[0]);
+    CHECK(strcmp(g.win[0].line[3], "VOODOO2 12MB SLI OFF") == 0);
+    CHECK(strcmp(g.win[0].line[5], "TEX 3.0/8MB FB 0.4/4MB") == 0);
+    g.win[0].card.sli = 1;
+    build_lines(&g.win[0]);
 
     /* lower-left origin must still draw in the visual top-left */
     origin = GR_ORIGIN_LOWER_LEFT;
@@ -450,14 +495,14 @@ int main(void)
         int before = real_swaps;
         run_frames(10, 10);
         CHECK(real_swaps == before + 10);
-        CHECK(g.lock_failures == MAX_LOCK_FAILURES);
+        CHECK(g.win[0].lock_failures == MAX_LOCK_FAILURES);
     }
     lock_ok = 1;
 
     /* hotkey Alt+R toggles on the press edge only, and a hidden overlay never locks */
     {
         int l = locks;
-        g.lock_failures = 0;
+        g.win[0].lock_failures = 0;
         keys['R'] = 1; keys[VK_MENU] = 1;
         run_frames(1, 40);                       /* press: hide */
         CHECK(g.visible == 0);
@@ -479,7 +524,7 @@ int main(void)
     }
 
     /* window closed: no drawing, session summary logged */
-    ((fn_winclose)hook("_grSstWinClose@0"))();
+    ((fn_void)hook("_grSstWinClose@0"))();
     {
         int l = locks;
         run_frames(5, 10);
@@ -495,6 +540,7 @@ int main(void)
     test_f32();
     test_style();
     test_renderers();
+    test_boards();
     printf(failed ? "%d FAILED\n" : "all overlay tests passed\n", failed);
     return failed != 0;
 }

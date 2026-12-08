@@ -8,11 +8,15 @@
  * grSstOrigin after opening.
  * SELFTEST_RES: 1 = 1024x768 instead of 640x480.
  * SELFTEST_REOPEN: 1 = halfway, close the window and open it again at 1024x768.
+ * SELFTEST_BOARD: the board to select (default 0).
+ * SELFTEST_SHUTDOWN: 1 = halfway, shut Glide down, init it again and reopen.
+ * Exports the "real" DLL lacks (fk_missing) must return 0.
  * Exit code 0 = everything was forwarded and the state was never changed. */
 #include "fakeutil.h"
 #include <glide.h>
 #define FK_WANT_NAMES
 #include "fake_table.h"
+#include "fake_missing.h"
 
 #define BG_COLOR 0x001F          /* blue: white text, black shadow and a half dark box all show */
 
@@ -87,7 +91,7 @@ static int run(void)
     HMODULE dll;
     DWORD n;
     unsigned i;
-    unsigned long frames, f, ab1, ab2, origin, res, reopen;
+    unsigned long frames, f, ab1, ab2, origin, res, reopen, board, restart;
     GrState before, after;
     void (__stdcall *getstate)(GrState *);
     GrHwConfiguration hw;
@@ -128,6 +132,13 @@ static int run(void)
         }
     }
 
+    for (i = 0; fk_missing[i].name != NULL; i++) {
+        if (call_stub(need(dll, fk_missing[i].name), fk_missing[i].argbytes) != 0) {
+            say("fakegame: missing export did not return 0: ", fk_missing[i].name);
+            return 10;
+        }
+    }
+
     *(void **)&init = need(dll, "_grGlideInit@0");
     *(void **)&shutdown = need(dll, "_grGlideShutdown@0");
     *(void **)&query = need(dll, "_grSstQueryHardware@4");
@@ -145,12 +156,14 @@ static int run(void)
     origin = env_num("SELFTEST_ORIGIN", 0);
     res = env_num("SELFTEST_RES", 0) != 0 ? GR_RESOLUTION_1024x768 : GR_RESOLUTION_640x480;
     reopen = env_num("SELFTEST_REOPEN", 0);
+    board = env_num("SELFTEST_BOARD", 0);
+    restart = env_num("SELFTEST_SHUTDOWN", 0);
     ab1 = env_num("SELFTEST_AB1", 0);
     ab2 = env_num("SELFTEST_AB2", 0);
     init();
     if (!query(&hw))
         return 6;
-    select(0);
+    select((int)board);
     if (!winopen(0, (int)res, GR_REFRESH_60Hz, 0,
                  origin == 1 ? GR_ORIGIN_LOWER_LEFT : GR_ORIGIN_UPPER_LEFT, 2, 1))
         return 7;
@@ -167,6 +180,15 @@ static int run(void)
             winclose();
             if (!winopen(0, GR_RESOLUTION_1024x768, GR_REFRESH_60Hz, 0,
                          GR_ORIGIN_UPPER_LEFT, 2, 1))
+                return 7;
+            hostile_state(dll);
+        }
+        if (restart != 0 && f == frames / 2) {
+            winclose();
+            shutdown();
+            init();
+            select((int)board);
+            if (!winopen(0, (int)res, GR_REFRESH_60Hz, 0, GR_ORIGIN_UPPER_LEFT, 2, 1))
                 return 7;
             hostile_state(dll);
         }

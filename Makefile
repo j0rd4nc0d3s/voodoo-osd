@@ -27,7 +27,7 @@ HOSTCC ?= cc
 B := build/$(CPU)
 # -s no stack checks, -zl no default libs (no C runtime), -wx -we max warnings as errors
 CFLAGS := -zq -bt=nt -$(CPU) -ox -s -zl -wx -we '-dVO_VERSION="$(VERSION)"' -i=include -i=third_party/glide2x/sst1 -i=$(WATCOM)/h -i=$(WATCOM)/h/nt
-SRCS := proxy log str path font scene render_glide render_lfb overlay
+SRCS := proxy log str path font scene render_glide render_lfb overlay card api2 pci
 OBJS := $(SRCS:%=$(B)/%.obj) $(B)/exports_gen.obj $(B)/stubs.obj
 
 .PHONY: all dist clean test
@@ -39,7 +39,7 @@ all: $(B)/glide2x.dll
 $(B):
 	mkdir -p $(B)
 
-$(B)/%.obj: src/%.c include/vo.h include/vo_draw.h third_party/glide2x/sst1/glide.h | $(B)
+$(B)/%.obj: src/%.c include/vo.h include/vo_draw.h include/vo_core.h include/vo_card.h third_party/glide2x/sst1/glide.h | $(B)
 	$(CC) $(CFLAGS) -fo=$@ $<
 
 $(B)/exports_gen.c: src/exports.lst tools/gen-exports.awk | $(B)
@@ -60,7 +60,7 @@ $(B)/glide2x.lnk: src/exports.lst tools/gen-exports.awk Makefile | $(B)
 	  echo "option quiet, nodefaultlibs, start='_DllEntry@12', offset=0x6F000000"; \
 	  echo "libpath $(WATCOM)/lib386/nt"; \
 	  echo "libpath $(WATCOM)/lib386"; \
-	  echo "library kernel32, version, user32"; \
+	  echo "library kernel32, version, user32, advapi32"; \
 	  for o in $(OBJS); do echo "file $$o"; done; \
 	  $(AWK) -v mode=lnk -f tools/gen-exports.awk src/exports.lst; \
 	  echo "name $(B)/glide2x.dll"; } > $@
@@ -76,8 +76,10 @@ dist: all
 # Host-side unit tests of the overlay logic (fake Glide, no Windows needed).
 test: third_party/glide2x/sst1/glide.h
 	mkdir -p build/test
-	$(HOSTCC) -std=gnu99 -Wall -Wextra -Werror -g -fsanitize=address,undefined -Itests/stubs -Iinclude -Ithird_party/glide2x/sst1 tests/overlay_test.c src/str.c src/font.c src/scene.c src/render_glide.c src/render_lfb.c -o build/test/overlay_test
+	$(HOSTCC) -std=gnu99 -Wall -Wextra -Werror -g -fsanitize=address,undefined -Itests/stubs -Iinclude -Ithird_party/glide2x/sst1 tests/overlay_test.c src/str.c src/font.c src/scene.c src/render_glide.c src/render_lfb.c src/card.c -o build/test/overlay_test
 	build/test/overlay_test
+	$(HOSTCC) -std=gnu99 -Wall -Wextra -Werror -g -fsanitize=address,undefined -Itests/stubs -Iinclude tests/card_test.c src/card.c src/str.c -o build/test/card_test
+	build/test/card_test
 
 clean:
 	rm -rf build dist

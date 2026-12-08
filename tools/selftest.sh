@@ -24,30 +24,53 @@ command -v winepath >/dev/null || { echo "error: winepath not found" >&2; exit 2
 echo "== build"
 make --no-print-directory CPU=6r all >/dev/null
 mkdir -p "$out"
-cflags="-zq -bt=nt -6r -ox -s -zl -wx -we -i=selftest -i=$out -i=third_party/glide2x/sst1 -i=$WATCOM/h -i=$WATCOM/h/nt"
-awk -v mode=asm -f selftest/gen-fake.awk selftest/implemented.lst src/exports.lst > "$out/fake_stubs.asm"
-awk -v mode=table -f selftest/gen-fake.awk selftest/implemented.lst src/exports.lst > "$out/fake_table.h"
-wcc386 $cflags -fo="$out/fakeglide.obj" selftest/fakeglide.c
-wasm -zq -fo="$out/fake_stubs.obj" "$out/fake_stubs.asm"
-wrc -q -r -bt=nt -i="$WATCOM/h" -i="$WATCOM/h/nt" -fo="$out/fakeglide.res" selftest/fakeglide.rc
-{
-    echo "system nt_dll"
-    echo "option quiet, nodefaultlibs, start='_DllEntry@12'"
-    echo "option resource=$out/fakeglide.res"
-    echo "libpath $WATCOM/lib386/nt"
-    echo "libpath $WATCOM/lib386"
-    echo "library kernel32"
-    echo "file $out/fakeglide.obj"
-    echo "file $out/fake_stubs.obj"
-    awk -v mode=lnk -f tools/gen-exports.awk src/exports.lst
-    echo "name $out/fakeglide.dll"
-} > "$out/fakeglide.lnk"
-wlink @"$out/fakeglide.lnk"
-wcc386 $cflags -fo="$out/fakegame.obj" selftest/fakegame.c
-wlink system nt option quiet, nodefaultlibs, start="'_start@0'" \
-    libpath "$WATCOM/lib386/nt" libpath "$WATCOM/lib386" library kernel32, user32 \
-    file "$out/fakegame.obj" name "$out/fakegame.exe"
-tools/check-exports.sh "$out/fakeglide.dll" src/exports.lst
+# build_fake <name> <export list> <version minor>: a fake "real" glide2x.dll that
+# exports exactly that list, and the test game that goes with it.
+build_fake() {
+    v=$out/$1
+    mkdir -p "$v"
+    awk -v mode=asm -v partial=1 -f selftest/gen-fake.awk selftest/implemented.lst "$2" > "$v/fake_stubs.asm"
+    awk -v mode=table -v partial=1 -f selftest/gen-fake.awk selftest/implemented.lst "$2" > "$v/fake_table.h"
+    {
+        echo "static const struct { const char *name; unsigned argbytes; } fk_missing[] = {"
+        LC_ALL=C sort -u "$2" | LC_ALL=C comm -13 - src/exports.lst |
+            awk -F@ '{ printf "    { \"%s\", %d },\n", $0, $NF }'
+        echo "    { 0, 0 }"
+        echo "};"
+    } > "$v/fake_missing.h"
+    # shellcheck disable=SC2086
+    wcc386 $cflags -i="$v" -fo="$v/fakeglide.obj" selftest/fakeglide.c
+    wasm -zq -fo="$v/fake_stubs.obj" "$v/fake_stubs.asm"
+    wrc -q -r -bt=nt -dFK_MINOR="$3" -i="$WATCOM/h" -i="$WATCOM/h/nt" \
+        -fo="$v/fakeglide.res" selftest/fakeglide.rc
+    {
+        echo "system nt_dll"
+        echo "option quiet, nodefaultlibs, start='_DllEntry@12'"
+        echo "option resource=$v/fakeglide.res"
+        echo "libpath $WATCOM/lib386/nt"
+        echo "libpath $WATCOM/lib386"
+        echo "library kernel32"
+        echo "file $v/fakeglide.obj"
+        echo "file $v/fake_stubs.obj"
+        awk -v mode=lnk -f tools/gen-exports.awk "$2"
+        echo "name $v/fakeglide.dll"
+    } > "$v/fakeglide.lnk"
+    wlink @"$v/fakeglide.lnk"
+    # shellcheck disable=SC2086
+    wcc386 $cflags -i="$v" -fo="$v/fakegame.obj" selftest/fakegame.c
+    wlink system nt option quiet, nodefaultlibs, start="'_start@0'" \
+        libpath "$WATCOM/lib386/nt" libpath "$WATCOM/lib386" library kernel32, user32 \
+        file "$v/fakegame.obj" name "$v/fakegame.exe"
+    tools/check-exports.sh "$v/fakeglide.dll" "$2"
+}
+cflags="-zq -bt=nt -6r -ox -s -zl -wx -we -i=selftest -i=third_party/glide2x/sst1 -i=$WATCOM/h -i=$WATCOM/h/nt"
+build_fake union src/exports.lst 99
+build_fake sst1 exports/sst1.glide2x.lst 48
+build_fake rush exports/rush-single.glide2x.lst 48
+build_fake cvg exports/cvg.glide2x.lst 56
+build_fake banshee exports/h3-banshee.glide2x.lst 61
+build_fake voodoo3 exports/h3-voodoo3.glide2x.lst 61
+build_fake h5 exports/h5.glide2x.lst 61
 
 # The proxy must not use the FPU: it would be the game's (control word, stack).
 tab=$(printf '\t')
@@ -70,6 +93,7 @@ echo "== wine prefix"
 wine wineboot -i >/dev/null 2>&1 || { echo "error: cannot create a Wine prefix" >&2; exit 2; }
 
 failed=0
+fake=union
 fail() { echo "FAIL [$scenario]: $*" >&2; failed=1; }
 
 # run_game <scenario> <overlay INI lines> [VAR=value ...]
@@ -79,8 +103,8 @@ run_game() {
     shift 2
     dir=$tmp/$scenario
     mkdir -p "$dir/real"
-    cp "build/6r/glide2x.dll" "$out/fakegame.exe" "$dir/"
-    cp "$out/fakeglide.dll" "$dir/real/glide2x.dll"
+    cp "build/6r/glide2x.dll" "$out/$fake/fakegame.exe" "$dir/"
+    cp "$out/$fake/fakeglide.dll" "$dir/real/glide2x.dll"
     printf '[general]\r\nlog=1\r\nreal_dll=%s\r\n[overlay]\r\n' \
         "$(winepath -w "$dir/real/glide2x.dll")" > "$dir/glideovl.ini"
     printf '%b' "$ini" >> "$dir/glideovl.ini"
@@ -273,6 +297,64 @@ same_image "bg-lfb-sli0.bmp"
 # shellcheck disable=SC2086
 run_game ab-unused "$fixed" $timing
 if grep -q '^ab ' "$dir/glideovl.log"; then fail "A/B lines without pressing Shift+1"; fi
+
+# ---- every Glide 2.x family ----
+# pci <device id>|none: what the registry of the Wine prefix says is installed
+pci_key='HKLM\SYSTEM\CurrentControlSet\Enum\PCI'
+pci() {
+    for d in 0003 0005 0009; do
+        wine reg delete "$pci_key\VEN_121A&DEV_$d" /f >/dev/null 2>&1 || true
+    done
+    [ "$1" = none ] ||
+        wine reg add "$pci_key\VEN_121A&DEV_$1" /f >/dev/null 2>&1 ||
+        { echo "error: cannot write the test registry key" >&2; exit 2; }
+}
+
+# family <scenario> <fake build> <version> <card line> <export list> [VAR=value ...]
+family() {
+    name=$1
+    fake=$2
+    version=$3
+    card=$4
+    list=$5
+    shift 5
+    # shellcheck disable=SC2086
+    run_game "$name" "$fixed" $timing "$@"
+    log_has "overlay: real Glide version 2.$version.0.1"
+    log_has "overlay: card $card"
+    log_has "exports forwarded: $(grep -c . "$list")"
+    log_has "exports missing: $(($(grep -c . src/exports.lst) - $(grep -c . "$list")))"
+    for m in $(LC_ALL=C comm -13 "$list" src/exports.lst); do
+        log_has "missing export (stub returns 0): $m"
+    done
+    drawn_with glide
+}
+family v1 sst1 48 "VOODOO 4MB SLI OFF" exports/sst1.glide2x.lst FAKEGLIDE_FAMILY=1
+family v1-sli sst1 48 "2X VOODOO 4MB SLI" exports/sst1.glide2x.lst FAKEGLIDE_FAMILY=1 FAKEGLIDE_SLI=1
+family rush rush 48 "VOODOO RUSH 6MB" exports/rush-single.glide2x.lst FAKEGLIDE_FAMILY=2
+family v2 cvg 56 "VOODOO2 12MB SLI OFF" exports/cvg.glide2x.lst
+family v2-sli cvg 56 "2X VOODOO2 12MB SLI" exports/cvg.glide2x.lst FAKEGLIDE_SLI=1
+family v2-second-board cvg 56 "VOODOO2 12MB SLI OFF BOARD 2/2" exports/cvg.glide2x.lst \
+    FAKEGLIDE_BOARDS=2 SELFTEST_BOARD=1
+pci 0003
+family banshee banshee 61 "BANSHEE UMA" exports/h3-banshee.glide2x.lst FAKEGLIDE_FAMILY=3
+pci 0005
+family voodoo3 voodoo3 61 "VOODOO3 UMA" exports/h3-voodoo3.glide2x.lst FAKEGLIDE_FAMILY=3
+pci 0009
+family vsa100 h5 61 "VOODOO4/5 UMA" exports/h5.glide2x.lst FAKEGLIDE_FAMILY=3
+pci none
+family unknown-uma h5 61 "BANSHEE OR LATER UMA" exports/h5.glide2x.lst FAKEGLIDE_FAMILY=3
+
+# the game restarts Glide halfway: the overlay comes back, nothing is left behind
+fake=cvg
+run_game shutdown-reinit "${plain}corner=br\r\n" \
+    SELFTEST_FRAMES=200 FAKEGLIDE_SWAP_US=10000 SELFTEST_SHUTDOWN=1 FAKEGLIDE_CORNER=3
+stat_is init 2
+stat_is winopen 2
+stat_is bad_triangles 0
+stat_gt0 pixels_in_corner
+stat_is pixels_elsewhere 0
+fake=union
 
 if [ "$failed" -ne 0 ]; then
     for log in "$tmp"/*/glideovl.log; do
