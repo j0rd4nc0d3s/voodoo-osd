@@ -362,6 +362,41 @@ log_has "output: invalid value, using the default for screenshots_dir"
 run_game output-disabled 'enabled=0\r\n' $timing
 [ ! -d "$dir/voodoo-osd" ] || fail "folders created in pass-through mode"
 
+# ---- benchmark recording ----
+# check_bench <folder>: one CSV and one summary that agree with each other
+check_bench() {
+    csv=$(find "$1" -name 'fakegame_*_frametimes.csv')
+    txt=$(find "$1" -name 'fakegame_*_summary.txt')
+    if [ ! -f "$csv" ] || [ ! -f "$txt" ]; then
+        fail "expected one CSV and one summary in $1"
+        return
+    fi
+    [ "$(head -n 1 "$csv" | tr -d '\r')" = "Frame, Time (ms)" ] || fail "wrong CSV header"
+    [ "$(sed -n 2p "$csv" | tr -d '\r')" = "1, 0.000" ] || fail "the CSV does not start at 0"
+    n=$(($(wc -l < "$csv") - 2))
+    tr -d '\r' < "$txt" | grep -qx "Frames: $n" || fail "the summary does not say $n frames"
+    # 10 ms per frame
+    tr -d '\r' < "$csv" | awk -F', ' -v n="$n" 'END { a = $2 / n; exit !(a >= 9.5 && a <= 16) }' ||
+        fail "average frame time in the CSV is not ~10 ms"
+    for line in "Game: fakegame" "Glide: 2.99.0.1 (glide2x)" "Resolution: 640X480" \
+        "OS: Windows" "FPS 1% low: " "Swap wait ms average: "; do
+        grep -qF "$line" "$txt" || fail "summary lacks '$line'"
+    done
+}
+
+bench_out=$tmp/bench-out
+# shellcheck disable=SC2086
+run_game bench "${fixed}[output]\r\nbenchmarks_dir=$(wpath "$bench_out")\r\n" \
+    SELFTEST_FRAMES=500 FAKEGLIDE_SWAP_US=10000 SELFTEST_BENCH1=50 SELFTEST_BENCH2=420
+check_bench "$bench_out"
+log_has "benchmark: saved "
+stat_is pixels_elsewhere 0
+
+# still recording when the game closes
+# shellcheck disable=SC2086
+run_game bench-close "$fixed" SELFTEST_FRAMES=400 FAKEGLIDE_SWAP_US=10000 SELFTEST_BENCH1=50
+check_bench "$dir/voodoo-osd/Benchmarks"
+
 # ---- every Glide 2.x family ----
 # pci <device id>|none: what the registry of the Wine prefix says is installed
 pci_key='HKLM\SYSTEM\CurrentControlSet\Enum\PCI'

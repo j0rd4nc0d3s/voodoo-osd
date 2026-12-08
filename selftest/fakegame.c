@@ -3,7 +3,8 @@
  * Loads the glide2x.dll next to the
  * executable (the proxy), calls every stubbed export once, opens Glide, swaps
  * SELFTEST_FRAMES times and exits. At the frames SELFTEST_AB1 and SELFTEST_AB2
- * (0 = never) it presses Shift+1, held for KEY_FRAMES frames.
+ * (0 = never) it presses Shift+1, held for KEY_FRAMES frames; at SELFTEST_BENCH1
+ * and SELFTEST_BENCH2 it presses Alt+F11 the same way.
  * Before drawing it leaves Glide in a state that is wrong for an overlay, and checks
  * around every swap that the state comes back identical (exit code 9 if not).
  * SELFTEST_ORIGIN: 1 = open with a lower left origin, 2 = switch to it with
@@ -33,6 +34,14 @@ static void shift_1(int down)
 
     keybd_event(VK_SHIFT, 0, up, 0);
     keybd_event('1', 0, up, 0);
+}
+
+static void alt_f11(int down)
+{
+    DWORD up = down ? 0 : KEYEVENTF_KEYUP;
+
+    keybd_event(VK_MENU, 0, up, 0);
+    keybd_event(VK_F11, 0, up, 0);
 }
 
 /* Calls a stdcall function with 'n' bytes of zeroed-or-junk arguments. */
@@ -129,7 +138,7 @@ static int run(void)
     HMODULE dll;
     DWORD n;
     unsigned i;
-    unsigned long frames, f, ab1, ab2, origin, res, reopen, board, restart;
+    unsigned long frames, f, bench1, bench2, ab1, ab2, origin, res, reopen, board, restart;
     static snapshot_t before, after;
 #ifdef FK_GLIDE3
     FxU32 ctx;
@@ -213,6 +222,8 @@ static int run(void)
     reopen = env_num("SELFTEST_REOPEN", 0);
     board = env_num("SELFTEST_BOARD", 0);
     restart = env_num("SELFTEST_SHUTDOWN", 0);
+    bench1 = env_num("SELFTEST_BENCH1", 0);
+    bench2 = env_num("SELFTEST_BENCH2", 0);
     ab1 = env_num("SELFTEST_AB1", 0);
     ab2 = env_num("SELFTEST_AB2", 0);
     init();
@@ -267,6 +278,10 @@ static int run(void)
             shift_1(1);
         if ((ab1 != 0 && f == ab1 + KEY_FRAMES) || (ab2 != 0 && f == ab2 + KEY_FRAMES))
             shift_1(0);
+        if ((bench1 != 0 && f == bench1) || (bench2 != 0 && f == bench2))
+            alt_f11(1);
+        if ((bench1 != 0 && f == bench1 + KEY_FRAMES) || (bench2 != 0 && f == bench2 + KEY_FRAMES))
+            alt_f11(0);
         clear(BG_COLOR, 0, 0);
         snapshot(dll, &before);
         swap(0);

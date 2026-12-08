@@ -54,3 +54,20 @@ int vo_ends_with_nocase(const char *s, const char *suffix)
     }
     return 1;
 }
+
+void vo_cat_dec(char *dst, unsigned dstsz, unsigned long v, int decimals)
+{
+    char num[24];
+    unsigned i = sizeof num - 1;
+    int d = 0;
+
+    num[i] = '\0';
+    do {
+        if (decimals > 0 && d == decimals)
+            num[--i] = '.';
+        num[--i] = (char)('0' + v % 10UL);
+        v /= 10UL;
+        d++;
+    } while ((v != 0 || d <= decimals) && i > 1);
+    vo_strlcat(dst, dstsz, num + i);
+}
