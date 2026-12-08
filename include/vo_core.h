@@ -33,6 +33,8 @@ void vo_core_close(void);                   /* the current slot */
 void vo_core_reset(void);                   /* Glide shut down: every slot */
 void vo_core_card(int slot, const vo_card *c);
 void vo_core_tex(int tmu, FxU32 from, FxU32 to);   /* texture memory written */
+/* The game sets the gamma: the bit patterns of three floats. */
+void vo_core_gamma(FxU32 red, FxU32 green, FxU32 blue);
 void vo_core_swap(int interval);            /* call just before the real swap */
 
 #endif

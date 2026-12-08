@@ -10,7 +10,7 @@ Project rules for AI-assisted sessions. They apply equally to human contributors
 
 - The game loads our `glide2x.dll` / `glide3x.dll` instead of the real one. Both are built from the same sources; `VO_GLIDE3` selects the second.
 - On load, the proxy loads the **real** DLL and forwards every export to it. `src/exports.lst` / `src/exports3.lst` are the union of the per-family lists in `exports/` (taken from the official drivers by `tools/extract-exports.sh`; CI checks them). A function the real DLL lacks is a stub that returns 0.
-- Common overlay in `src/overlay.c`; hooks in `src/api2.c` / `src/api3.c`; card names in `src/card.c`; frame statistics in `src/stats.c`, benchmark recording in `src/bench.c`, output folders and files in `src/output.c`; nesting of the two proxies in `src/layer.c`. See `docs/HARDWARE.md`.
+- Common overlay in `src/overlay.c`; hooks in `src/api2.c` / `src/api3.c`; card names in `src/card.c`; frame statistics in `src/stats.c`, benchmark recording in `src/bench.c`, output folders and files in `src/output.c`, screenshots in `src/shot.c` (with `gamma.c` and `image.c`); nesting of the two proxies in `src/layer.c`. See `docs/HARDWARE.md`.
 - Never commit or release a 3dfx DLL.
 - Two renderers share one list of rectangles (`src/scene.c`): `render_glide.c` (default, untextured triangles between `grGlideGetState`/`grGlideSetState`, plus the vertex layout in Glide 3) and `render_lfb.c`.
 - **No FPU instructions in the proxy** (they would run on the game's control word and stack, and need runtime symbols). Floats that Glide requires (`GrVertex`) are built as bit patterns with integer code; `tools/selftest.sh` fails if `wdis` finds an x87 instruction. The self-test's fake DLL follows the same rule.

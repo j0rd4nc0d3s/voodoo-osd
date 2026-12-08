@@ -8,6 +8,8 @@
 #include "vo_stats.h"
 #include "vo_bench.h"
 #include "vo_cpu.h"
+#include "vo_shot.h"
+#include "vo_image.h"
 
 #define MAX_LINES 10           /* every line that exists, plus the indicator */
 #define LINE_CHARS VO_LINE_CHARS
@@ -87,6 +89,10 @@ static struct {
     int bench_slot;
     int dirty;                 /* rebuild the text at this swap */
     char status[24];           /* the indicator, "" = none */
+
+    /* screenshots */
+    int shot_vk, shot_alt_vk, shot_down;
+    int shot_pending;          /* take one at this swap */
 
     unsigned long ram_total_mb, ram_used_mb;
 
@@ -444,7 +450,8 @@ static void bench_wrote(win_t *v)
     g.ab_last = AB_OFF;
 }
 
-static void poll_bench(win_t *v, DWORD now)
+/* The recording and screenshot keys, and the indicator they share. */
+static void poll_actions(win_t *v, DWORD now)
 {
     char status[sizeof g.status];
     unsigned i = 0;
@@ -457,7 +464,10 @@ static void poll_bench(win_t *v, DWORD now)
         if (vo_bench_key(now, &info))
             bench_wrote(v);
     }
-    if (!vo_bench_status(now, status, sizeof status))
+    if (key_pressed(g.shot_vk, g.shot_alt_vk, 0, &g.shot_down) && vo_shot_request())
+        g.shot_pending = 1;
+    if (!vo_bench_status(now, status, sizeof status) &&
+        !vo_shot_status(now, status, sizeof status))
         status[0] = '\0';
     while (status[i] != '\0' && status[i] == g.status[i])
         i++;
@@ -535,13 +545,16 @@ void vo_core_swap(int interval)
 {
     win_t *v = &g.win[g.slot];
     DWORD now, el;
-    int draw;
+    int draw, shoot;
 
     if (!v->open)
         return;
     now = GetTickCount();
     el = now - v->t0;
     v->frames++;
+    shoot = g.shot_pending;    /* the key was seen at an earlier swap */
+    g.shot_pending = 0;
+    vo_shot_poll(now);
     if (!g.started) {
         g.started = 1;
         g.first_tick = now;
@@ -553,7 +566,7 @@ void vo_core_swap(int interval)
     if (now - g.hot_last >= 30UL) {
         g.hot_last = now;
         poll_hotkeys();
-        poll_bench(v, now);
+        poll_actions(v, now);
     }
     if (el >= UPDATE_MS) {
         update_window(v, now, el);
@@ -577,8 +590,16 @@ void vo_core_swap(int interval)
         /* writing the log takes time: leave the frame that contains it out */
         g.ab_last = wrote ? AB_OFF : mode;
     }
+    if (shoot && !vo_shot_with_overlay())
+        vo_shot_take(now, &v->card);
     if (draw)
         draw_overlay(v);
+    if (shoot) {
+        if (vo_shot_with_overlay())
+            vo_shot_take(now, &v->card);
+        v->prev_ok = 0;        /* reading the buffer stalls: not a frame time */
+        g.ab_last = AB_OFF;
+    }
 }
 
 /* ---- windows and boards ---- */
@@ -627,6 +648,12 @@ void vo_core_open(FxU32 w, FxU32 h, int buffers, int bytes_per_pixel,
     v->lock_failures = 0;
     v->lfb_ok = lfb_ok;
     g.ab_last = AB_OFF;
+    g.shot_pending = 0;
+    if (g.shot_vk != 0) {
+        vo_shot_window(w, h, bytes_per_pixel);
+        if (vo_aa_forced())
+            vo_log("screenshot: antialiasing is forced; pictures are not verified with it");
+    }
     v->open = 1;
     vo_log_n("overlay: window open, width ", w);
     vo_log_n("overlay: window open, height ", h);
@@ -684,6 +711,7 @@ void vo_core_close(void)
 {
     if (g.slot == g.bench_slot)
         vo_bench_stop(GetTickCount());
+    vo_shot_finish();
     g.status[0] = '\0';
     ab_finish();
     log_summary();
@@ -695,6 +723,7 @@ void vo_core_reset(void)
     int i;
 
     vo_bench_stop(GetTickCount());
+    vo_shot_finish();
     g.status[0] = '\0';
     ab_finish();
     log_summary();
@@ -707,6 +736,12 @@ void vo_core_tex(int tmu, FxU32 from, FxU32 to)
 {
     if (tmu >= 0 && tmu < VO_TMUS)
         vo_tex_add(&g.win[g.slot].tex[tmu], from, to);
+}
+
+void vo_core_gamma(FxU32 red, FxU32 green, FxU32 blue)
+{
+    vo_shot_game_gamma(vo_gamma_from_float(red), vo_gamma_from_float(green),
+                       vo_gamma_from_float(blue));
 }
 
 /* ---- configuration ---- */
@@ -868,6 +903,12 @@ int vo_core_config(const char *ini)
         vo_log("benchmark: its key is the same as hotkey_key, recording disabled");
         g.bench_vk = 0;
     }
+    read_hotkey(ini, "screenshot", "key", "alt", "F12", 1, &g.shot_vk, &g.shot_alt_vk);
+    if (g.shot_vk != 0 && ((g.shot_vk == g.hot_vk && g.shot_alt_vk == g.hot_alt_vk) ||
+                           (g.shot_vk == g.bench_vk && g.shot_alt_vk == g.bench_alt_vk))) {
+        vo_log("screenshot: its key is already in use, screenshots disabled");
+        g.shot_vk = 0;
+    }
     g.ab_last = AB_OFF;
     g.ab_seg_mode = AB_OFF;
     g.show_stats = GetPrivateProfileIntA("stats", "show", 1, ini) != 0;
@@ -906,5 +947,7 @@ int vo_core_renderer(const char *ini)
     vo_log_s("cpu: ", vo_cpu_model());
     if (g.bench_vk != 0 && !vo_bench_init(ini))
         g.bench_vk = 0;
+    if (g.shot_vk != 0 && !vo_shot_init(ini))
+        g.shot_vk = 0;
     return 1;
 }

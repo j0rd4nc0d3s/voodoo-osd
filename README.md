@@ -101,6 +101,7 @@ Delete `glide2x.dll`, `glide3x.dll`, `glideovl.ini`, `glideovl.log` and the `voo
 |-----|--------|
 | **Alt + R** | Show / hide the overlay (any Alt key; configurable) |
 | **Alt + F11** | Start / stop a [benchmark recording](#benchmark-recording) |
+| **Alt + F12** | Save a [screenshot](#screenshots-and-gamma) |
 | **Shift + 1** | A/B mode: switch between *overlay drawn* and *measure only* ([cost](#measuring-the-overlays-cost)) |
 
 When the overlay is hidden it draws nothing at all.
@@ -144,13 +145,17 @@ A "missing" export is one that your card's driver does not have and another fami
 
 **Drawing the overlay is not free, and the cost grows with the amount of text.** Counting and timing frames costs next to nothing; the price is drawing the characters, every frame.
 
-| What is on screen | Triangles per frame | Frame time, compared with not drawing |
-|---|---|---|
-| Nothing (measure only, or hidden with Alt + R) | 0 | reference (about 69 FPS) |
-| 3 lines (earlier layout) | about 440 | about +0.3 ms (+2%) |
-| 9 lines (earlier layout) | about 1500 | about +1.4 ms (+10%) |
+**With the default screen, expect about 0.6 to 0.7 ms per frame (3 to 4%)** on a system like the one below:
 
-**The default screen has 6 lines** (about 800 triangles), between the two measured rows; that exact layout has not been measured. Turn lines off in `glideovl.ini` to make it cheaper. To measure a game without any drawing cost, hide the overlay with **Alt + R** (recording and statistics keep working, and only the `REC` indicator is drawn while recording).
+| Game | Overlay on screen | Frame time, compared with not drawing |
+|---|---|---|
+| Unreal Gold, 1024x768 | default, 6 lines (about 800 triangles) | +0.63 ms (+4.0%) |
+| Driver, 800x600 | default, 6 lines | +0.70 ms (+3.3%) |
+| Unreal Gold, 1024x768 | 3 lines (earlier layout, about 440 triangles) | about +0.3 ms (+2%) |
+| Unreal Gold, 1024x768 | 9 lines (earlier layout, about 1500 triangles) | about +1.4 ms (+10%) |
+| any | nothing (measure only, or hidden with Alt + R) | reference |
+
+These are estimates: within one session, stretches of play differ from each other by more than the cost being measured. Turn lines off in `glideovl.ini` to make the overlay cheaper, or hide it with **Alt + R** to measure a game without any drawing cost (recording and statistics keep working, and only the `REC` indicator is drawn while recording).
 
 The cost also depends on the scene: in heavy ones the time spent drawing the overlay has been seen to rise to several milliseconds, probably because the card is behind. Check your own game with the A/B mode.
 
@@ -165,7 +170,7 @@ Test system (one machine, one game: take the figures as a guide, not a guarantee
 | 2D | NVIDIA GeForce 6600 GT 128 MB AGP 8x |
 | Sound | Sound Blaster Live! CT4830 |
 | System | Windows 98 SE (4.10.2222 A) |
-| Game | Unreal Gold, 1024x768, vsync off, development build after 0.2.0 |
+| Games | Unreal Gold and Driver, vsync off, development builds after 0.2.0 |
 
 The runs were played by hand, not replayed from a demo, so the differences are approximate. A slower processor should pay more milliseconds; that has not been measured. To measure your own system, use the [A/B mode](#measuring-the-overlays-cost).
 
@@ -193,6 +198,24 @@ Two files appear in the [benchmarks folder](#output-folders), then `BENCH SAVED`
 Frame times are kept in memory while recording and written at the end, so the disk does not disturb the run; the game pauses briefly while they are written. Frames of a second or more (loads) stay in the CSV but are left out of the averages and lows.
 
 **Analysing the CSV:** the time of each frame is the difference between consecutive rows. In a spreadsheet, add a column `=B3-B2`, then plot it or average it. Programs that read Fraps frametimes files, such as FRAFS Bench Viewer, are expected to open it as it is (not yet verified).
+
+## Screenshots and gamma
+
+**Alt + F12** saves the next frame to the [screenshots folder](#output-folders) as `<game>_<date>_<time>.bmp` (or `.png`), then `SHOT SAVED` appears. That notice is never in the picture, and by default neither is the overlay (`include_overlay=1` keeps it). Print Screen is not used: Windows 9x does not report it reliably. Some games use these keys themselves (Unreal Gold reacts to F12): choose another with `[screenshot] key`.
+
+The game only pauses while the frame buffer is read into memory; converting and writing happen in a second thread. One picture at a time: a key press while the previous one is being written is ignored.
+
+**Why gamma matters.** A 3dfx card keeps colors in the frame buffer without gamma correction and applies it on the way to the monitor, so a raw copy looks darker than what you saw. The picture gets the same correction:
+
+| `[screenshot] gamma` | Applied |
+|---|---|
+| `auto` (default) | What the game set last (`grGammaCorrectionValue`; Glide 3: `guGammaCorrectionRGB` or a loaded table). Otherwise the driver's setting (`SSTV2_GAMMA`, `SST_GAMMA`, `SSTH3_RGAMMA`/`GGAMMA`/`BGAMMA`, from the environment or the registry). Otherwise 1.3 |
+| `1.0` | Nothing: the frame buffer as it is |
+| `1.0` to `3.0` | That value |
+
+On Voodoo2 the driver scales the game's value by your setting divided by 1.3, and on Voodoo Graphics your setting replaces it; `auto` does the same. `glideovl.log` says which value each picture got. Gamma or brightness set outside Glide (monitor, desktop) is not in the picture.
+
+Limits: with 16 bit color, 5 and 6 bit channels are expanded to 8 bits; the extra filtering the Voodoo applies to its video output is not reproduced. 32 bpp (Voodoo4/5) is read with a frame buffer lock. Pictures have been taken on real hardware with a Voodoo2 SLI pair at 16 bit color (Unreal Gold and Driver), where reading the frame buffer causes a short, noticeable pause. Voodoo4/5, 32 bpp and antialiasing (FSAA) have not been tested on real cards. A game closed while a picture is being written without shutting Glide down may leave it incomplete.
 
 ## How the overlay is drawn
 
@@ -246,6 +269,10 @@ All keys are optional. The file is read once, when the game starts.
 | `[benchmark] key` · `alt` | `F11` · `1` | [Recording](#benchmark-recording) hotkey, as `hotkey_key` and `hotkey_alt`; `none` disables it |
 | `[benchmark] max_frames` | `100000` | Size of the recording buffer, 1000–500000 |
 | `[benchmark] max_files` | `100` | Recordings kept in the folder before new ones are refused, 1–999 |
+| `[screenshot] key` · `alt` | `F12` · `1` | [Screenshot](#screenshots-and-gamma) hotkey; `none` disables it |
+| `[screenshot] format` | `bmp` | `bmp` or `png` |
+| `[screenshot] gamma` | `auto` | `auto` or `1.0`–`3.0` |
+| `[screenshot] include_overlay` | `0` | `1` = keep the overlay in the picture |
 | `[overlay] enabled` | `1` | `0` = pure pass-through, nothing is hooked or drawn |
 | `[overlay] renderer` | `auto` | `glide` (triangles), `lfb` (frame-buffer lock) or `auto` = `glide` ([details](#how-the-overlay-is-drawn)) |
 | `[overlay] size` | `0` | Text size in percent of the 5×7 font, 100–400. `0` = automatic by screen height: 100 up to 719 lines, 200 from 720, 300 from 1080. Whole multiples (100, 200, 300, 400) are the crisp sizes |
@@ -263,7 +290,7 @@ All keys are optional. The file is read once, when the game starts.
 
 ### Output folders
 
-Benchmarks and (not available yet) screenshots are saved in two folders, by default inside `voodoo-osd\` next to the DLL. They are created when the game starts, unless `enabled=0`.
+Benchmarks and screenshots are saved in two folders, by default inside `voodoo-osd\` next to the DLL. They are created when the game starts, unless `enabled=0`.
 
 A folder of your own must be:
 
@@ -326,8 +353,8 @@ The DLL lives inside the process of a game, so it is written defensively (bounde
 `voodoo-osd` son dos DLL proxy (`glide2x.dll` y `glide3x.dll`) para Windows 9x/ME que muestran un overlay con FPS, 1 % y 0,1 % low, memoria de texturas y de framebuffer, versión de Glide y tarjeta (de Voodoo a Voodoo5, memoria, SLI o número de chips), y opcionalmente tiempo de frame, resolución y RAM, en juegos con Glide 2.x o 3.x. Solo la Voodoo2 SLI con Glide 2.x está probada en hardware real. **Estado: en desarrollo; ya está publicada la primera release, v0.1.0.**
 
 - **Instalación:** copia `glideovl.ini` y la DLL que use el juego (`glide2x.dll` o `glide3x.dll`; si no lo sabes, las dos) a la carpeta del juego, junto al `.exe`. **Nunca** sustituyas las DLL de `C:\WINDOWS\SYSTEM`.
-- **Uso:** **Alt + R** muestra u oculta el overlay, **Alt + F11** graba un benchmark y **Shift + 1** compara con y sin dibujarlo (el coste queda en `glideovl.log`). Todo se configura en `glideovl.ini` (qué líneas, tamaño, esquina, color y fondo del texto, el método de dibujado, la tecla, o `enabled=0` para desactivarlo).
+- **Uso:** **Alt + R** muestra u oculta el overlay, **Alt + F11** graba un benchmark, **Alt + F12** guarda una captura (con la corrección de gamma de la tarjeta) y **Shift + 1** compara con y sin dibujarlo (el coste queda en `glideovl.log`). Todo se configura en `glideovl.ini` (qué líneas, tamaño, esquina, color y fondo del texto, el método de dibujado, la tecla, o `enabled=0` para desactivarlo).
 - **Carpetas de salida:** `[output] benchmarks_dir` y `screenshots_dir` (por defecto, dentro de `voodoo-osd\` junto a la DLL). Rutas completas en un disco local; si no son válidas se usan las de por defecto y `glideovl.log` dice por qué.
 - **Desinstalación:** borra esos ficheros (y `glideovl.log` y la carpeta `voodoo-osd`) de la carpeta del juego.
-- **Rendimiento:** dibujar el overlay tiene un coste que crece con el texto. En el [equipo de prueba](#performance-impact) (Voodoo2 SLI, Unreal Gold a 1024x768): unos 0,3 ms por frame (2 %) con 3 líneas y unos 1,4 ms (10 %) con 9. Por defecto se muestran los FPS, el 1 % y 0,1 % low, la memoria y, debajo, la versión de Glide y la tarjeta. Para no pagar nada, ocúltalo con **Alt + R**.
+- **Rendimiento:** dibujar el overlay tiene un coste que crece con el texto. En el [equipo de prueba](#performance-impact) (Voodoo2 SLI; Unreal Gold y Driver), con la pantalla por defecto, unos 0,6 a 0,7 ms por frame (3 a 4 %). Activar más líneas cuesta más, y para no pagar nada puedes ocultarlo con **Alt + R**.
 - **Verificación:** `sha256sum -c SHA256SUMS` y `gh attestation verify <zip> --repo j0rd4nc0d3s/voodoo-osd`. Descarga solo desde la página de Releases: una DLL proxy puede dar falsos positivos en el antivirus, y la verificación es la forma de comprobar que el fichero es el legítimo.

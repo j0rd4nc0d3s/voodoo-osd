@@ -31,10 +31,10 @@ G3 := $(B)/g3
 CFLAGS := -zq -bt=nt -$(CPU) -ox -s -zl -wx -we '-dVO_VERSION="$(VERSION)"' -i=include -i=$(WATCOM)/h -i=$(WATCOM)/h/nt
 CFLAGS2 := $(CFLAGS) -i=third_party/glide2x/sst1
 CFLAGS3 := $(CFLAGS) -dVO_GLIDE3 -i=third_party/glide3x/h5
-COMMON := proxy log str path layer output clock stats bench cpu texmem font scene render_glide render_lfb overlay card pci
+COMMON := proxy log str path layer output clock stats bench cpu texmem gamma image shot font scene render_glide render_lfb overlay card pci
 OBJS2 := $(COMMON:%=$(G2)/%.obj) $(G2)/api2.obj $(G2)/exports_gen.obj $(G2)/stubs.obj
 OBJS3 := $(COMMON:%=$(G3)/%.obj) $(G3)/api3.obj $(G3)/exports_gen.obj $(G3)/stubs.obj
-HEADERS := include/vo.h include/vo_draw.h include/vo_core.h include/vo_card.h include/vo_out.h include/vo_clock.h include/vo_stats.h include/vo_bench.h include/vo_cpu.h include/vo_texmem.h
+HEADERS := include/vo.h include/vo_draw.h include/vo_core.h include/vo_card.h include/vo_out.h include/vo_clock.h include/vo_stats.h include/vo_bench.h include/vo_cpu.h include/vo_texmem.h include/vo_image.h include/vo_shot.h
 
 .PHONY: all dist clean test
 
@@ -99,7 +99,7 @@ dist: all
 # Host-side unit tests of the overlay logic (fake Glide, no Windows needed).
 test: third_party/glide2x/sst1/glide.h
 	mkdir -p build/test
-	$(HOSTCC) -std=gnu99 -Wall -Wextra -Werror -g -fsanitize=address,undefined -Itests/stubs -Iinclude -Ithird_party/glide2x/sst1 tests/overlay_test.c src/texmem.c src/bench.c src/stats.c src/clock.c src/str.c src/font.c src/scene.c src/render_glide.c src/render_lfb.c src/card.c -o build/test/overlay_test
+	$(HOSTCC) -std=gnu99 -Wall -Wextra -Werror -g -fsanitize=address,undefined -Itests/stubs -Iinclude -Ithird_party/glide2x/sst1 tests/overlay_test.c src/gamma.c src/texmem.c src/bench.c src/stats.c src/clock.c src/str.c src/font.c src/scene.c src/render_glide.c src/render_lfb.c src/card.c -o build/test/overlay_test
 	build/test/overlay_test
 	$(HOSTCC) -std=gnu99 -Wall -Wextra -Werror -g -fsanitize=address,undefined -Itests/stubs -Iinclude tests/card_test.c src/card.c src/str.c -o build/test/card_test
 	build/test/card_test
@@ -113,6 +113,12 @@ test: third_party/glide2x/sst1/glide.h
 	build/test/cpu_test
 	$(HOSTCC) -std=gnu99 -Wall -Wextra -Werror -g -fsanitize=address,undefined -Itests/stubs -Iinclude -Ithird_party/glide2x/sst1 tests/texmem_test.c src/texmem.c -o build/test/texmem_test
 	build/test/texmem_test
+	mkdir -p build/test/img
+	$(HOSTCC) -std=gnu99 -Wall -Wextra -Werror -g -fsanitize=address,undefined -Itests/stubs -Iinclude tests/image_test.c src/image.c src/gamma.c -lm -o build/test/image_test
+	build/test/image_test build/test/img
+	python3 -I tests/image_check.py build/test/img
+	$(HOSTCC) -std=gnu99 -Wall -Wextra -Werror -g -fsanitize=address,undefined -Itests/stubs -Iinclude -Ithird_party/glide2x/sst1 tests/shot_test.c src/shot.c src/gamma.c src/image.c src/str.c -o build/test/shot_test
+	ASAN_OPTIONS=detect_leaks=0 build/test/shot_test
 
 clean:
 	rm -rf build dist

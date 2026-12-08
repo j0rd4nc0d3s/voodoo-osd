@@ -69,7 +69,7 @@ Glide 2 (for example Unreal Gold, Quake II):
 - [ ] Copy `glide2x.dll` and `glideovl.ini` to the game folder; the game starts and plays as before.
 - [ ] Log: `api: glide2x`, `exports forwarded: 163`, `exports missing: 1` (`__grGetSipValues@12`).
 - [ ] Overlay: `GLIDE 2.x`, `2X VOODOO2 12MB SLI` (or your size), correct resolution and refresh.
-- [ ] `MEM` and `FB` values are plausible and `FB` is half of the buffers (SLI).
+- [ ] `MEM` (one figure per TMU) and `FB` values are plausible and `FB` is half of the buffers (SLI).
 - [ ] Alt+R hides and shows; Shift+1 writes the A/B lines.
 - [ ] Change resolution in the game, then quit: the overlay follows and nothing is left on screen.
 - [ ] Alt+Tab and back.

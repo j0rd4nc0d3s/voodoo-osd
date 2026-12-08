@@ -10,6 +10,21 @@
 static unsigned fake_pci;
 unsigned vo_pci_scan(void) { return fake_pci; }
 void vo_out_init(const char *ini) { (void)ini; }
+/* screenshots: only when and how often the overlay asks for them */
+static int shot_overlay, shot_takes, shot_busy, shot_windows, shot_finishes;
+static int shot_saw_triangles = -1;
+static const char *shot_notice;
+static unsigned long shot_gamma[3];
+int vo_shot_init(const char *ini) { (void)ini; return 1; }
+int vo_shot_with_overlay(void) { return shot_overlay; }
+void vo_shot_window(unsigned int w, unsigned int h, int b) { (void)w; (void)h; (void)b; shot_windows++; }
+void vo_shot_game_gamma(unsigned long r, unsigned long g_, unsigned long b)
+{ shot_gamma[0] = r; shot_gamma[1] = g_; shot_gamma[2] = b; }
+int vo_shot_request(void) { if (shot_busy) return 0; shot_notice = NULL; return 1; }
+void vo_shot_poll(DWORD now) { (void)now; }
+void vo_shot_finish(void) { shot_finishes++; }
+int vo_shot_status(DWORD now, char *o, unsigned n)
+{ (void)now; if (shot_notice == NULL) return 0; snprintf(o, n, "%s", shot_notice); return 1; }
 void vo_cpu_init(void) {}
 void vo_cpu_sample(void) {}
 const char *vo_cpu_model(void) { return "Intel(R) Pentium(R) 4 CPU 3.00GHz"; }
@@ -134,7 +149,7 @@ static struct { const char *name; void *fn; } reals[] = {
     {"_grFogMode@4", f_any1}, {"_grChromakeyMode@4", f_any1}, {"_grRenderBuffer@4", f_any1},
     {"_grCullMode@4", f_any1}, {"_grAlphaControlsITRGBLighting@4", f_any1},
     {"_grSstOrigin@4", f_any1}, {"_grClipWindow@16", f_any4},
-    {"_grBufferSwap@4", f_swap}, {"_grSstQueryHardware@4", f_query}, {"_grSstSelect@4", f_select},
+    {"_grGammaCorrectionValue@4", f_any1}, {"_grBufferSwap@4", f_swap}, {"_grSstQueryHardware@4", f_query}, {"_grSstSelect@4", f_select},
     {"_grSstWinOpen@28", f_winopen}, {"_grSstWinClose@0", f_winclose},
     {"_grGlideShutdown@0", f_shutdown},
     {"_grTexDownloadMipMap@16", f_dlmip}, {"_grTexDownloadMipMapLevel@32", f_dllevel},
@@ -142,7 +157,7 @@ static struct { const char *name; void *fn; } reals[] = {
     {"_grLfbLock@24", f_lock}, {"_grLfbUnlock@8", f_unlock},
     {"_grSstScreenWidth@0", f_w}, {"_grSstScreenHeight@0", f_h}, {0, 0}
 };
-static struct { const char *name; void *fn; } hooks[16];
+static struct { const char *name; void *fn; } hooks[24];
 static int nhooks;
 void *vo_real_proc(const char *n)
 {
@@ -379,7 +394,7 @@ static void test_renderers(void)
     CHECK(g.renderer == R_GLIDE && count("invalid") == 0);
 
     restart("auto", NULL, NULL);
-    CHECK(g.renderer == R_GLIDE && nhooks == 8);
+    CHECK(g.renderer == R_GLIDE && nhooks == 9);
     CHECK(((fn_winopen)hook("_grSstWinOpen@28"))(0, 0, 0, 0, 0, 2, 1) == 1);
     l = locks;
     run_frames(60, 10);
@@ -387,7 +402,7 @@ static void test_renderers(void)
     CHECK(state_gets > 0 && state_gets == state_sets && tris_outside_state == 0);
 
     restart("glide", "_grDrawTriangle@12", NULL);
-    CHECK(g.renderer == R_LFB && nhooks == 8);
+    CHECK(g.renderer == R_LFB && nhooks == 9);
     CHECK(count("the Glide renderer cannot start") == 1 && count("overlay: renderer lfb") == 1);
 
     restart("auto", "_grDrawTriangle@12", "_grLfbLock@24");
@@ -629,13 +644,78 @@ static void test_default_lines(void)
     ini_show_stats = 0;
 }
 
+void vo_shot_take(DWORD now, const vo_card *c)
+{
+    int i, lit_now = 0;
+
+    (void)now; (void)c;
+    shot_takes++;
+    for (i = 0; i < W * H; i++)
+        lit_now += fb[i] != 0;
+    shot_saw_triangles = lit_now;     /* what the picture would contain */
+    shot_notice = "SHOT SAVED";
+}
+
+static void press_shot(void)     /* Alt+F12 pressed */
+{
+    keys[VK_F12] = 1; keys[VK_MENU] = 1;
+    run_frames(1, 40);
+    keys[VK_F12] = 0; keys[VK_MENU] = 0;
+}
+
+static void test_screenshot(void)
+{
+    typedef void (FX_CALL *fn_g)(FxU32);
+    int before;
+
+    restart("lfb", NULL, NULL);
+    CHECK(g.shot_vk == VK_F12 && g.shot_alt_vk == VK_MENU);
+    before = shot_windows;
+    CHECK(((fn_winopen)hook("_grSstWinOpen@28"))(0, 0, 0, 0, 0, 2, 1) == 1);
+    CHECK(shot_windows == before + 1);
+    run_frames(60, 10);
+
+    shot_takes = 0;
+    press_shot();
+    CHECK(shot_takes == 0);                  /* at the next swap, not this one */
+    memset(fb, 0, sizeof fb);
+    run_frames(1, 40);
+    CHECK(shot_takes == 1 && shot_saw_triangles == 0);     /* before the overlay */
+    CHECK(lit(0, 0, W, H) > 0);              /* which was still drawn */
+    CHECK(!g.win[0].prev_ok || g.win[0].win_n < 1000);
+    run_frames(2, 40);
+    CHECK(strcmp(g.win[0].line[0], "SHOT SAVED") == 0);
+
+    shot_overlay = 1;                        /* include_overlay: after drawing */
+    press_shot();
+    CHECK(strncmp(g.win[0].line[0], "FPS", 3) == 0);       /* the notice is gone */
+    memset(fb, 0, sizeof fb);
+    run_frames(1, 40);
+    CHECK(shot_takes == 2 && shot_saw_triangles > 0);
+    shot_overlay = 0;
+
+    shot_busy = 1;
+    run_frames(1, 40);
+    press_shot();
+    run_frames(2, 40);
+    CHECK(shot_takes == 2);
+    shot_busy = 0;
+    shot_notice = NULL;
+
+    ((fn_g)hook("_grGammaCorrectionValue@4"))(0x3FD9999AUL);      /* 1.7f */
+    CHECK(shot_gamma[0] == 1700 && shot_gamma[2] == 1700);
+    before = shot_finishes;
+    ((fn_void)hook("_grSstWinClose@0"))();
+    CHECK(shot_finishes == before + 1);
+}
+
 int main(void)
 {
     GrHwConfiguration hw;
     GrTexInfo ti;
 
     vo_overlay_init("x.ini", "x.dll");
-    CHECK(nhooks == 8);
+    CHECK(nhooks == 9);
     CHECK(strcmp(g.version, "2.56.0.459") == 0);
 
     /* before window open nothing is drawn but the real swap is still called */
@@ -767,6 +847,7 @@ int main(void)
     test_voodoo2_name();
     test_benchmark();
     test_default_lines();
+    test_screenshot();
     printf(failed ? "%d FAILED\n" : "all overlay tests passed\n", failed);
     return failed != 0;
 }
