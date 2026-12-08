@@ -44,6 +44,7 @@ static struct {
     FxU32 ctx[VO_BOARDS];      /* 0 = free slot */
     FxU32 w[VO_BOARDS], h[VO_BOARDS];
     int slot;
+    int described;             /* the hardware details are in the log */
 } a;
 
 void vo_api_size(FxU32 *w, FxU32 *h)
@@ -69,6 +70,20 @@ static void log_string(const char *what, FxU32 pname)
         vo_log_s(what, s);
 }
 
+static void log_hardware(int boards, long num_fb, long num_tmu, long fb, long tmu, long uma)
+{
+    log_string("glide3: renderer ", GR_RENDERER);
+    log_string("glide3: version ", GR_VERSION);
+    log_string("glide3: hardware ", GR_HARDWARE);
+    log_string("glide3: extensions ", GR_EXTENSION);
+    vo_log_n("glide3: boards ", (unsigned long)boards);
+    vo_log_n("glide3: frame buffer chips ", (unsigned long)num_fb);
+    vo_log_n("glide3: TMUs ", (unsigned long)num_tmu);
+    vo_log_n("glide3: frame buffer MB ", (unsigned long)(fb >> 20));
+    vo_log_n("glide3: MB per TMU ", (unsigned long)(tmu >> 20));
+    vo_log_n("glide3: unified memory MB ", (unsigned long)(uma >> 20));
+}
+
 /* The card behind the current context. */
 static void describe(vo_card *c)
 {
@@ -87,16 +102,10 @@ static void describe(vo_card *c)
     c->board = a.board;
     vo_card_from_hardware(c, a.string(GR_HARDWARE));
 
-    log_string("glide3: renderer ", GR_RENDERER);
-    log_string("glide3: version ", GR_VERSION);
-    log_string("glide3: hardware ", GR_HARDWARE);
-    log_string("glide3: extensions ", GR_EXTENSION);
-    vo_log_n("glide3: boards ", (unsigned long)c->boards);
-    vo_log_n("glide3: frame buffer chips ", (unsigned long)num_fb);
-    vo_log_n("glide3: TMUs ", (unsigned long)num_tmu);
-    vo_log_n("glide3: frame buffer MB ", (unsigned long)(fb >> 20));
-    vo_log_n("glide3: MB per TMU ", (unsigned long)(tmu >> 20));
-    vo_log_n("glide3: unified memory MB ", (unsigned long)(uma >> 20));
+    if (!a.described) {         /* once: reopening must not fill the log */
+        a.described = 1;
+        log_hardware(c->boards, num_fb, num_tmu, fb, tmu, uma);
+    }
 
     if (uma > 0 || vo_card_is_uma(c)) {
         if (!vo_card_is_uma(c))

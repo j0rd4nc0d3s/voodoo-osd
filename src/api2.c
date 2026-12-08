@@ -36,6 +36,7 @@ static struct {
 
     int uma_driver;            /* a Banshee-or-later DLL (2.6x) */
     unsigned pci;              /* VO_PCI_*, only read for those */
+    int pci_read;
     GrHwConfiguration hw;
     int have_hw;
     int board;
@@ -64,6 +65,11 @@ static void describe(int b, vo_card *c)
         return;
     c->boards = a.hw.num_sst;
     if (a.uma_driver) {
+        if (!a.pci_read) {
+            a.pci_read = 1;
+            a.pci = vo_pci_scan();
+            vo_log_n("overlay: Banshee-or-later driver, PCI device bits ", a.pci);
+        }
         c->kind = vo_card_kind_from_pci(a.pci);
         return;
     }
@@ -98,8 +104,9 @@ static void keep_hw(const GrHwConfiguration *hw)
 
     for (i = 0; i < sizeof a.hw; i++)
         dst[i] = src[i];
+    if (!a.have_hw)
+        vo_log_n("overlay: boards reported by Glide: ", (unsigned long)a.hw.num_sst);
     a.have_hw = 1;
-    vo_log_n("overlay: boards reported by Glide: ", (unsigned long)a.hw.num_sst);
 }
 
 static void FX_CALL hk_swap(int interval)
@@ -227,10 +234,6 @@ void vo_overlay_init(const char *ini, const char *real_dll_path)
         return;
     vo_core_version(real_dll_path, &major, &minor);
     a.uma_driver = major == 2 && minor >= 60 && minor < 70;
-    if (a.uma_driver) {
-        a.pci = vo_pci_scan();
-        vo_log_n("overlay: Banshee-or-later driver, PCI device bits ", a.pci);
-    }
 
     if (vo_install("_grBufferSwap@4", (void *)hk_swap) &&
         vo_install("_grSstQueryHardware@4", (void *)hk_query) &&
