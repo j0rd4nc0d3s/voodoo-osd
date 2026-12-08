@@ -9,6 +9,21 @@
 
 unsigned vo_pci_scan(void) { return 0; }
 void vo_out_init(const char *ini) { (void)ini; }
+static int out_files;               /* benchmark files created */
+const char *vo_out_dir(int kind) { (void)kind; return "C:\\B"; }
+void vo_out_exe(char *o, unsigned n) { snprintf(o, n, "test"); }
+unsigned vo_out_count(int kind, const char *p) { (void)kind; (void)p; return 0; }
+HANDLE vo_out_create(int kind, const SYSTEMTIME *w, const char *tag, const char *ext,
+                     unsigned long need, char *path, unsigned size)
+{ (void)kind; (void)w; (void)need; snprintf(path, size, "%s.%s", tag, ext); out_files++; return (HANDLE)1; }
+BOOL WriteFile(HANDLE h, const void *p, DWORD n, DWORD *done, void *o)
+{ (void)h; (void)p; (void)o; *done = n; return 1; }
+BOOL CloseHandle(HANDLE h) { (void)h; return 1; }
+BOOL DeleteFileA(const char *p) { (void)p; return 1; }
+void *VirtualAlloc(void *a, size_t n, DWORD t, DWORD p)
+{ static char room[800000]; (void)a; (void)t; (void)p; return n <= sizeof room ? room : NULL; }
+void GetLocalTime(SYSTEMTIME *t) { memset(t, 0, sizeof *t); }
+BOOL GetVersionExA(OSVERSIONINFOA *v) { (void)v; return 0; }
 void vo_layer_enter(void) {}
 void vo_layer_leave(void) {}
 int vo_layer_inner(void) { return 0; }
@@ -499,6 +514,50 @@ static void test_session(void)
     ini_skip = 0;
 }
 
+static void press_bench(void)    /* Alt+F11 pressed and released */
+{
+    keys[VK_F11] = 1; keys[VK_MENU] = 1;
+    run_frames(1, 40);
+    keys[VK_F11] = 0; keys[VK_MENU] = 0;
+    run_frames(1, 40);
+}
+
+static void test_benchmark(void)
+{
+    restart("lfb", NULL, NULL);
+    CHECK(g.bench_vk == VK_F11 && g.bench_alt_vk == VK_MENU);
+    CHECK(((fn_winopen)hook("_grSstWinOpen@28"))(0, 0, 0, 0, 0, 2, 1) == 1);
+    run_frames(60, 10);
+    press_bench();
+    CHECK(strcmp(g.win[0].line[0], "REC IN 2") == 0);
+    run_frames(200, 10);
+    CHECK(strncmp(g.win[0].line[0], "REC 0:0", 7) == 0);
+    CHECK(strncmp(g.win[0].line[1], "FPS", 3) == 0);
+    press_bench();
+    CHECK(out_files == 2 && strcmp(g.win[0].line[0], "BENCH SAVED") == 0);
+    run_frames(400, 10);
+    CHECK(strncmp(g.win[0].line[0], "FPS", 3) == 0);
+
+    /* hidden overlay: only the indicator is drawn */
+    g.visible = 0;
+    press_bench();
+    CHECK(g.win[0].nlines == 1 && strncmp(g.win[0].line[0], "REC IN", 6) == 0);
+    memset(fb, 0, sizeof fb);
+    run_frames(250, 10);
+    CHECK(lit(0, 0, 100, 20) > 20 && lit(0, 20, W, H - 20) == 0);
+
+    /* closing the window writes what was recorded */
+    ((fn_void)hook("_grSstWinClose@0"))();
+    CHECK(out_files == 4 && g.status[0] == '\0');
+
+    /* and so does Glide shutting down */
+    CHECK(((fn_winopen)hook("_grSstWinOpen@28"))(0, 0, 0, 0, 0, 2, 1) == 1);
+    press_bench();
+    run_frames(250, 10);
+    ((fn_void)hook("_grGlideShutdown@0"))();
+    CHECK(out_files == 6);
+}
+
 int main(void)
 {
     GrHwConfiguration hw;
@@ -635,6 +694,7 @@ int main(void)
     test_clock();
     test_cpu_wait();
     test_session();
+    test_benchmark();
     printf(failed ? "%d FAILED\n" : "all overlay tests passed\n", failed);
     return failed != 0;
 }

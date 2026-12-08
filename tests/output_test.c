@@ -127,6 +127,20 @@ static void rejected(const char *dir)
     CHECK(nfs == before + 3);   /* only voodoo-osd and its two folders */
 }
 
+static int finding;
+HANDLE FindFirstFileA(const char *p, WIN32_FIND_DATAA *d)
+{
+    int i, n = 0;
+    (void)d;
+    for (i = 0; i < nfs; i++)
+        n += !fs[i].dir && strstr(fs[i].path, "_frametimes") != NULL;
+    CHECK(strstr(p, "Benchmarks\\*_frametimes*.csv") != NULL);
+    finding = n - 1;
+    return n ? (HANDLE)2 : INVALID_HANDLE_VALUE;
+}
+BOOL FindNextFileA(HANDLE h, WIN32_FIND_DATAA *d) { (void)h; (void)d; return finding-- > 0; }
+BOOL FindClose(HANDLE h) { (void)h; return 1; }
+
 int main(void)
 {
     static const SYSTEMTIME when = { 2026, 3, 0, 7, 9, 5, 2, 0 };
@@ -228,6 +242,11 @@ int main(void)
                             sizeof path) != INVALID_HANDLE_VALUE);
     CHECK(vo_out_create(VO_OUT_BENCHMARKS, &when, "_frametimes", "csv", 100, path,
                         sizeof path) == INVALID_HANDLE_VALUE);
+
+    CHECK(vo_out_count(VO_OUT_BENCHMARKS, "*_frametimes*.csv") == 999);
+    reset();
+    vo_out_init(INI);
+    CHECK(vo_out_count(VO_OUT_BENCHMARKS, "*_frametimes*.csv") == 0);
 
     /* odd executable names are made safe and cut */
     reset();

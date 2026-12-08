@@ -6,6 +6,7 @@
 #include "vo_core.h"
 #include "vo_out.h"
 #include "vo_stats.h"
+#include "vo_bench.h"
 
 #define MAX_LINES 12
 #define LINE_CHARS VO_LINE_CHARS
@@ -90,6 +91,12 @@ static struct {
     vo_total cpu_total, wait_total;
     unsigned long logged_frames;   /* in the last summary written */
 
+    /* benchmark recording */
+    int bench_vk, bench_alt_vk, bench_down;
+    int bench_slot;
+    int dirty;                 /* rebuild the text at this swap */
+    char status[24];           /* the indicator, "" = none */
+
     unsigned long ram_total_mb, ram_used_mb;
 
     char version[24];
@@ -100,25 +107,9 @@ static struct {
 
 /* ---- tiny text builders (bounded) ---- */
 
-static void cat_u(char *d, unsigned sz, unsigned long v)
-{
-    char num[12];
-    unsigned i = sizeof num - 1;
-
-    num[i] = '\0';
-    do {
-        num[--i] = (char)('0' + (v % 10UL));
-        v /= 10UL;
-    } while (v != 0 && i > 0);
-    vo_strlcat(d, sz, num + i);
-}
-
-static void cat_fixed1(char *d, unsigned sz, unsigned long v10)
-{
-    cat_u(d, sz, v10 / 10UL);
-    vo_strlcat(d, sz, ".");
-    cat_u(d, sz, v10 % 10UL);
-}
+#define cat_u(d, sz, v) vo_cat_dec(d, sz, v, 0)
+#define cat_fixed1(d, sz, v) vo_cat_dec(d, sz, v, 1)
+#define cat_fixed2(d, sz, v) vo_cat_dec(d, sz, v, 2)
 
 static unsigned long bytes_to_tenths_mb(unsigned long b)
 {
@@ -139,6 +130,12 @@ static void build_lines(win_t *v)
     char t[LINE_CHARS];
 
     v->nlines = 0;
+    if (g.status[0] != '\0')
+        add_line(v, g.status);
+    if (!g.visible) {          /* hidden: only the recording indicator */
+        vo_scene_build(&v->scene, v->line, v->nlines, &g.style, (int)v->w, (int)v->h);
+        return;
+    }
     if (g.show_fps) {
         vo_strlcpy(t, sizeof t, "FPS ");
         cat_fixed1(t, sizeof t, v->fps10);
@@ -245,14 +242,6 @@ static void draw_overlay(win_t *v)
 /* ---- A/B: what does drawing cost? ----
  * The time from one grBufferSwap to the next belongs to what the earlier one did
  * (drew or not). A segment is a run of frames in the same mode. */
-
-static void cat_fixed2(char *d, unsigned sz, unsigned long v100)
-{
-    cat_u(d, sz, v100 / 100UL);
-    vo_strlcat(d, sz, ".");
-    cat_u(d, sz, v100 / 10UL % 10UL);
-    cat_u(d, sz, v100 % 10UL);
-}
 
 /* Average frame time in microseconds; frames must not be 0. */
 static unsigned long ab_avg_us(const ab_acc_t *a)
@@ -391,16 +380,66 @@ static int key_pressed(int vk, int alt_vk, int shift, int *was_down)
     return edge;
 }
 
-static void poll_hotkeys(DWORD now)
+static void poll_hotkeys(void)
 {
-    if (now - g.hot_last < 30UL)
-        return;
-    g.hot_last = now;
-    if (key_pressed(g.hot_vk, g.hot_alt_vk, 0, &g.hot_down))
+    if (key_pressed(g.hot_vk, g.hot_alt_vk, 0, &g.hot_down)) {
         g.visible = !g.visible;
+        g.dirty = 1;
+    }
     if (key_pressed(g.ab_vk, g.ab_alt_vk, g.ab_shift, &g.ab_down)) {
         g.measure_only = !g.measure_only;
         g.ab_used = 1;
+    }
+}
+
+/* What the benchmark summary says about this window. */
+static void bench_info(const win_t *v, vo_bench_info *i)
+{
+    vo_strlcpy(i->glide, sizeof i->glide, g.version[0] != '\0' ? g.version : "?");
+#ifdef VO_GLIDE3
+    vo_strlcat(i->glide, sizeof i->glide, " (glide3x)");
+#else
+    vo_strlcat(i->glide, sizeof i->glide, " (glide2x)");
+#endif
+    vo_card_line(&v->card, i->card, sizeof i->card);
+    i->mode[0] = '\0';
+    cat_u(i->mode, sizeof i->mode, v->w);
+    vo_strlcat(i->mode, sizeof i->mode, "X");
+    cat_u(i->mode, sizeof i->mode, v->h);
+    if (v->refresh_hz > 0) {
+        vo_strlcat(i->mode, sizeof i->mode, " ");
+        cat_u(i->mode, sizeof i->mode, (unsigned long)v->refresh_hz);
+        vo_strlcat(i->mode, sizeof i->mode, "HZ");
+    }
+}
+
+/* Writing the files takes a while: the frame that contains it is not measured. */
+static void bench_wrote(win_t *v)
+{
+    v->prev_ok = 0;
+    g.ab_last = AB_OFF;
+}
+
+static void poll_bench(win_t *v, DWORD now)
+{
+    char status[sizeof g.status];
+    unsigned i = 0;
+
+    if (key_pressed(g.bench_vk, g.bench_alt_vk, 0, &g.bench_down)) {
+        vo_bench_info info;
+
+        bench_info(v, &info);
+        g.bench_slot = g.slot;
+        if (vo_bench_key(now, &info))
+            bench_wrote(v);
+    }
+    if (!vo_bench_status(now, status, sizeof status))
+        status[0] = '\0';
+    while (status[i] != '\0' && status[i] == g.status[i])
+        i++;
+    if (status[i] != g.status[i]) {
+        vo_strlcpy(g.status, sizeof g.status, status);
+        g.dirty = 1;
     }
 }
 
@@ -410,6 +449,7 @@ static void poll_hotkeys(DWORD now)
 static void note_frame_time(win_t *v)
 {
     unsigned long now = vo_clock_now();
+    int full = 0;
 
     if (v->prev_ok) {
         unsigned long us = vo_clock_us(now - v->prev);
@@ -419,6 +459,7 @@ static void note_frame_time(win_t *v)
             vo_stats_add(&g.session, us);
         v->win_n++;
         v->win_us += us;
+        full = vo_bench_frame(GetTickCount(), us);
         if (t10 > v->win_worst10)
             v->win_worst10 = t10;
         if (g.ab_vk != 0 && g.ab_last != AB_OFF && t10 < PAUSE_10) {
@@ -431,6 +472,8 @@ static void note_frame_time(win_t *v)
         v->cpu_us = vo_clock_us(now - v->back);
     v->prev = now;
     v->prev_ok = 1;
+    if (full)
+        bench_wrote(v);
 }
 
 void vo_core_swapped(void)
@@ -447,6 +490,7 @@ void vo_core_swapped(void)
     v->back_ok = 1;
     if (!v->cpu_ok)
         return;
+    vo_bench_split(v->cpu_us, wait);
     v->win_pairs++;
     v->win_cpu += v->cpu_us;
     v->win_wait += wait;
@@ -515,10 +559,19 @@ void vo_core_swap(int interval)
     note_frame_time(v);
     if (!g.counting && now - g.first_tick >= g.skip_ms)
         g.counting = 1;
-    poll_hotkeys(now);
-    if (el >= UPDATE_MS)
+    if (now - g.hot_last >= 30UL) {
+        g.hot_last = now;
+        poll_hotkeys();
+        poll_bench(v, now);
+    }
+    if (el >= UPDATE_MS) {
         update_window(v, now, el);
-    draw = g.visible && !g.measure_only && v->lock_failures < MAX_LOCK_FAILURES &&
+        g.dirty = 0;
+    } else if (g.dirty) {
+        build_lines(v);
+        g.dirty = 0;
+    }
+    draw = (g.visible || g.status[0] != '\0') && !g.measure_only && v->lock_failures < MAX_LOCK_FAILURES &&
            (g.renderer != R_LFB || v->lfb_ok);
     if (g.ab_vk != 0 && v->nlines != 0) {   /* no text yet: nothing to compare */
         int mode = draw ? AB_DRAWN : AB_MEASURE;
@@ -654,6 +707,7 @@ static void log_summary(void)
 void vo_overlay_shutdown(void)
 {
     if (g.active) {
+        vo_bench_stop(GetTickCount());
         ab_finish();
         log_summary();
     }
@@ -661,6 +715,9 @@ void vo_overlay_shutdown(void)
 
 void vo_core_close(void)
 {
+    if (g.slot == g.bench_slot)
+        vo_bench_stop(GetTickCount());
+    g.status[0] = '\0';
     ab_finish();
     log_summary();
     g.win[g.slot].open = 0;
@@ -670,6 +727,8 @@ void vo_core_reset(void)
 {
     int i;
 
+    vo_bench_stop(GetTickCount());
+    g.status[0] = '\0';
     ab_finish();
     log_summary();
     for (i = 0; i < VO_BOARDS; i++)
@@ -739,17 +798,17 @@ void vo_core_version(const char *path, unsigned *major, unsigned *minor)
     vo_log_s("overlay: real Glide version ", g.version);
 }
 
-/* [overlay] <key_name>/<alt_name> -> virtual keys; *vk = 0 disables the hotkey. */
-static void read_hotkey(const char *ini, const char *key_name, const char *alt_name,
+/* [section] <key_name>/<alt_name> -> virtual keys; *vk = 0 disables the hotkey. */
+static void read_hotkey(const char *ini, const char *section, const char *key_name, const char *alt_name,
                         const char *def, int def_alt, int *vk, int *alt_vk)
 {
     char key[16];
-    DWORD n = GetPrivateProfileStringA("overlay", key_name, def, key, sizeof key, ini);
+    DWORD n = GetPrivateProfileStringA(section, key_name, def, key, sizeof key, ini);
 
     *vk = n < sizeof key - 1 ? parse_key(key) : 0;
     *alt_vk = 0;
     if (*vk != 0) {
-        UINT alt = GetPrivateProfileIntA("overlay", alt_name, def_alt, ini);
+        UINT alt = GetPrivateProfileIntA(section, alt_name, def_alt, ini);
 
         /* 1 = either Alt key, 2 = left Alt only (Windows 9x may not tell them apart) */
         *alt_vk = alt == 1 ? VK_MENU : (alt == 2 ? VK_LMENU : 0);
@@ -825,12 +884,17 @@ int vo_core_config(const char *ini)
     g.show_ram = GetPrivateProfileIntA("overlay", "ram", 1, ini) != 0;
     g.visible = GetPrivateProfileIntA("overlay", "start_visible", 1, ini) != 0;
 
-    read_hotkey(ini, "hotkey_key", "hotkey_alt", "R", 1, &g.hot_vk, &g.hot_alt_vk);
-    read_hotkey(ini, "ab_key", "ab_alt", "1", 0, &g.ab_vk, &g.ab_alt_vk);
+    read_hotkey(ini, "overlay", "hotkey_key", "hotkey_alt", "R", 1, &g.hot_vk, &g.hot_alt_vk);
+    read_hotkey(ini, "overlay", "ab_key", "ab_alt", "1", 0, &g.ab_vk, &g.ab_alt_vk);
     g.ab_shift = GetPrivateProfileIntA("overlay", "ab_shift", 1, ini) != 0;
     if (g.ab_vk != 0 && g.ab_vk == g.hot_vk && g.ab_alt_vk == g.hot_alt_vk && !g.ab_shift) {
         vo_log("overlay: ab_key is the same as hotkey_key, A/B disabled");
         g.ab_vk = 0;
+    }
+    read_hotkey(ini, "benchmark", "key", "alt", "F11", 1, &g.bench_vk, &g.bench_alt_vk);
+    if (g.bench_vk != 0 && g.bench_vk == g.hot_vk && g.bench_alt_vk == g.hot_alt_vk) {
+        vo_log("benchmark: its key is the same as hotkey_key, recording disabled");
+        g.bench_vk = 0;
     }
     g.ab_last = AB_OFF;
     g.ab_seg_mode = AB_OFF;
@@ -848,6 +912,7 @@ int vo_core_config(const char *ini)
     if (!g.hires) {
         vo_log("overlay: no high-resolution timer; worst frame, CPU/wait and A/B disabled");
         g.ab_vk = 0;
+        g.bench_vk = 0;
     }
 
     return 1;
@@ -865,5 +930,7 @@ int vo_core_renderer(const char *ini)
     vo_log_s("overlay: renderer ", g.renderer == R_GLIDE ? "glide" : "lfb");
     g.active = 1;
     vo_out_init(ini);
+    if (g.bench_vk != 0 && !vo_bench_init(ini))
+        g.bench_vk = 0;
     return 1;
 }

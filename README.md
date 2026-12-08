@@ -100,6 +100,7 @@ Delete `glide2x.dll`, `glide3x.dll`, `glideovl.ini`, `glideovl.log` and the `voo
 | Key | Action |
 |-----|--------|
 | **Alt + R** | Show / hide the overlay (any Alt key; configurable) |
+| **Alt + F11** | Start / stop a [benchmark recording](#benchmark-recording) |
 | **Shift + 1** | A/B mode: switch between *overlay drawn* and *measure only* ([cost](#measuring-the-overlays-cost)) |
 
 When the overlay is hidden it draws nothing at all.
@@ -147,9 +148,22 @@ Measured from `[stats] skip_seconds` (20 by default) after the first frame, to l
 - **1% low** and **0.1% low**: the average FPS of the slowest 1% (0.1%) of the frames. Other tools may define these as percentiles, so compare like with like;
 - **best** and **worst second**: FPS over consecutive one-second stretches.
 
-Frames of one second or more (level loads, Alt+Tab) are left out. Frame times are kept in a fixed-size histogram (steps of 0.02 ms below 20 ms, 0.1 ms below 100 ms, 2 ms above), which bounds the precision of the lows. A session shorter than `skip_seconds` writes no statistics. Menus and loading screens count like the rest: to measure one stretch of a game, a benchmark recording (not available yet) is the tool.
+Frames of one second or more (level loads, Alt+Tab) are left out. Frame times are kept in a fixed-size histogram (steps of 0.02 ms below 20 ms, 0.1 ms below 100 ms, 2 ms above), which bounds the precision of the lows. A session shorter than `skip_seconds` writes no statistics. Menus and loading screens count like the rest: to measure one stretch of a game, a [benchmark recording](#benchmark-recording) is the tool.
 
 `[stats] show=1` adds the line `AVG 59.8 1% 41.2 0.1% 33.0` to the overlay.
+
+## Benchmark recording
+
+Press **Alt + F11**: `REC IN 2` counts down (so the key press itself is not measured), then `REC 0:12` shows the elapsed time. Press it again to stop; closing the game also stops. A press during the countdown cancels. The indicator shows even with the overlay hidden.
+
+Two files appear in the [benchmarks folder](#output-folders), then `BENCH SAVED` (or `BENCH NOT SAVED`; `glideovl.log` says why):
+
+- `<game>_<date>_<time>_frametimes.csv`, in the format of Fraps: `Frame, Time (ms)`, with the time accumulated since the start;
+- `<game>_<date>_<time>_summary.txt`: game, Glide, card, resolution, Windows version, duration, frames, averages, 1% and 0.1% lows, best and worst second, CPU time against swap wait.
+
+Frame times are kept in memory while recording and written at the end, so the disk does not disturb the run; the game pauses briefly while they are written. Frames of a second or more (loads) stay in the CSV but are left out of the averages and lows.
+
+**Analysing the CSV:** the time of each frame is the difference between consecutive rows. In a spreadsheet, add a column `=B3-B2`, then plot it or average it. Programs that read Fraps frametimes files, such as FRAFS Bench Viewer, are expected to open it as it is (not yet verified).
 
 ## How the overlay is drawn
 
@@ -200,6 +214,9 @@ All keys are optional. The file is read once, when the game starts.
 | `[output] screenshots_dir` | `voodoo-osd\Screenshots` | Where screenshots are saved |
 | `[stats] skip_seconds` | `20` | Seconds ignored at the start by the [session statistics](#session-statistics), 0–600 |
 | `[stats] show` | `0` | `1` = overlay line with average, 1% low and 0.1% low |
+| `[benchmark] key` · `alt` | `F11` · `1` | [Recording](#benchmark-recording) hotkey, as `hotkey_key` and `hotkey_alt`; `none` disables it |
+| `[benchmark] max_frames` | `100000` | Size of the recording buffer, 1000–500000 |
+| `[benchmark] max_files` | `100` | Recordings kept in the folder before new ones are refused, 1–999 |
 | `[overlay] enabled` | `1` | `0` = pure pass-through, nothing is hooked or drawn |
 | `[overlay] renderer` | `auto` | `glide` (triangles), `lfb` (frame-buffer lock) or `auto` = `glide` ([details](#how-the-overlay-is-drawn)) |
 | `[overlay] size` | `0` | Text size in percent of the 5×7 font, 100–400. `0` = automatic by screen height: 100 up to 719 lines, 200 from 720, 300 from 1080. Whole multiples (100, 200, 300, 400) are the crisp sizes |
@@ -215,7 +232,7 @@ All keys are optional. The file is read once, when the game starts.
 
 ### Output folders
 
-Benchmarks and screenshots (not available yet) will be saved in two folders, by default inside `voodoo-osd\` next to the DLL. They are created when the game starts, unless `enabled=0`.
+Benchmarks and (not available yet) screenshots are saved in two folders, by default inside `voodoo-osd\` next to the DLL. They are created when the game starts, unless `enabled=0`.
 
 A folder of your own must be:
 
