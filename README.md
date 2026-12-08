@@ -202,7 +202,7 @@ Benchmarks and screenshots (not available yet) will be saved in two folders, by 
 
 A folder of your own must be:
 
-- a full path on a local drive, below its root (`D:\3dfx\Shots`, not `D:\`);
+- a full path on a local drive, below its root (`C:\3dfx\Shots`, not `C:\`);
 - not a network path (`\\server\share`) or a mapped network drive;
 - plain ASCII, at most 179 characters, without `..`, device names (`CON`, `NUL`, `COM1`…) or names ending in a dot or a space;
 - outside the Windows and system folders;
