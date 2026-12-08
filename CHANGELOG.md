@@ -9,6 +9,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- `glide3x.dll`: a second proxy for Glide 3.x games, with the same overlay, `glideovl.ini` and log. It saves and restores the vertex layout too, and supports 32 bpp windows opened with `grSstWinOpenExt`. `[general] real_dll3` is its `real_dll`.
+- When both proxies are loaded because one Glide runtime calls the other, only the layer the game uses counts and draws.
 - Card identification for every 3dfx family under Glide 2.x: Voodoo, Voodoo Rush, Voodoo2, Banshee, Voodoo3 and Voodoo4/5, with the board in use when there are several. For Banshee and later the model comes from the PCI bus and no memory size is shown (their Glide 2.x runtime reports made-up figures).
 - Export lists per card family (`exports/`), generated from the official drivers; `glide2x.dll` now exports their union. A function the installed driver lacks is a stub that returns 0, and `glideovl.log` names each one.
 - Overlay options in `glideovl.ini`: `corner`, `margin`, `color` and a semi-transparent `background` (on by default).

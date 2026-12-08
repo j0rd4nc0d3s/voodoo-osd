@@ -474,6 +474,14 @@ void vo_core_swap(int interval)
 
 /* ---- windows and boards ---- */
 
+int vo_aa_forced(void)
+{
+    char t[4];
+    DWORD n = GetEnvironmentVariableA("FX_GLIDE_AA_SAMPLE", t, sizeof t);
+
+    return n == 1 && t[0] > '1' && t[0] <= '9';
+}
+
 void vo_core_select(int slot)
 {
     g.slot = slot >= 0 && slot < VO_BOARDS ? slot : 0;

@@ -1,4 +1,6 @@
-/* voodoo-osd self-test - a minimal Glide "game". Loads the glide2x.dll next to the
+/* voodoo-osd self-test - a minimal Glide "game" (-dFK_GLIDE3: a Glide 3 one,
+ * where SELFTEST_PIXFMT != 0 opens with grSstWinOpenExt and that pixel format).
+ * Loads the glide2x.dll next to the
  * executable (the proxy), calls every stubbed export once, opens Glide, swaps
  * SELFTEST_FRAMES times and exits. At the frames SELFTEST_AB1 and SELFTEST_AB2
  * (0 = never) it presses Shift+1, held for KEY_FRAMES frames.
@@ -14,6 +16,9 @@
  * Exit code 0 = everything was forwarded and the state was never changed. */
 #include "fakeutil.h"
 #include <glide.h>
+#ifdef FK_GLIDE3
+#include <g3ext.h>
+#endif
 #define FK_WANT_NAMES
 #include "fake_table.h"
 #include "fake_missing.h"
@@ -56,9 +61,42 @@ typedef void (__stdcall *fn5)(FxU32, FxU32, FxU32, FxU32, FxU32);
 
 static void *need(HMODULE dll, const char *name);
 
+#ifdef FK_GLIDE3
+#define DLL_NAME "glide3x.dll"
+typedef FxU32 (__stdcall *fn_open)(FxU32, int, int, int, int, int, int);
+typedef FxU32 (__stdcall *fn_openext)(FxU32, int, int, int, int, FxU32, int, int);
+/* cppcheck-suppress unusedStructMember */
+typedef struct { unsigned char room[4096]; } snapshot_t;
+#else
+#define DLL_NAME "glide2x.dll"
+typedef struct { GrState state; } snapshot_t;
+#endif
+
+/* Everything the overlay saves: the state and, in Glide 3, the vertex layout. */
+static void snapshot(HMODULE dll, snapshot_t *s)
+{
+    unsigned i;
+    unsigned char *p = (unsigned char *)s;
+
+    for (i = 0; i < sizeof *s; i++)
+        p[i] = 0;
+    ((fn1)need(dll, "_grGlideGetState@4"))((FxU32)p);
+#ifdef FK_GLIDE3
+    ((fn1)need(dll, "_grGlideGetVertexLayout@4"))((FxU32)(p + 1024));
+#endif
+}
+
 /* Everything the overlay must override, set to something it cannot draw with. */
 static void hostile_state(HMODULE dll)
 {
+#ifdef FK_GLIDE3
+    typedef void (__stdcall *fn3)(FxU32, FxU32, FxU32);
+
+    ((fn3)need(dll, "_grVertexLayout@12"))(GR_PARAM_XY, 16, 0);
+    ((fn3)need(dll, "_grVertexLayout@12"))(GR_PARAM_ST0, 24, 1);
+    ((fn1)need(dll, "_grCoordinateSpace@4"))(1);
+    ((fn1)need(dll, "_grEnable@4"))(GR_STENCIL_MODE_EXT);
+#endif
     ((fn5)need(dll, "_grColorCombine@20"))(3, 8, 1, 2, 1);
     ((fn5)need(dll, "_grAlphaCombine@20"))(3, 8, 1, 2, 1);
     ((fn4)need(dll, "_grAlphaBlendFunction@16"))(0, 0, 0, 0);
@@ -92,18 +130,30 @@ static int run(void)
     DWORD n;
     unsigned i;
     unsigned long frames, f, ab1, ab2, origin, res, reopen, board, restart;
-    GrState before, after;
-    void (__stdcall *getstate)(GrState *);
+    static snapshot_t before, after;
+#ifdef FK_GLIDE3
+    FxU32 ctx;
+#else
     GrHwConfiguration hw;
+#endif
     GrTexInfo ti;
     unsigned char *p;
 
     void (__stdcall *init)(void);
     void (__stdcall *shutdown)(void);
+#ifndef FK_GLIDE3
     FxBool (__stdcall *query)(GrHwConfiguration *);
+#endif
     void (__stdcall *select)(int);
+#ifdef FK_GLIDE3
+    fn_open winopen_ctx;
+    FxU32 (__stdcall *winclose_ctx)(FxU32);
+    fn_openext winopen_ext = NULL;
+    unsigned long pixfmt;
+#else
     FxBool (__stdcall *winopen)(FxU32, int, int, int, int, int, int);
     void (__stdcall *winclose)(void);
+#endif
     void (__stdcall *clear)(FxU32, int, int);
     void (__stdcall *swap)(int);
     void (__stdcall *dlmip)(int, FxU32, FxU32, GrTexInfo *);
@@ -114,9 +164,9 @@ static int run(void)
         return 3;
     while (n > 0 && path[n - 1] != '\\')
         n--;
-    if (n == 0 || n + sizeof "glide2x.dll" > sizeof path)
+    if (n == 0 || n + sizeof DLL_NAME > sizeof path)
         return 3;
-    lstrcpynA(path + n, "glide2x.dll", (int)(sizeof path - n));
+    lstrcpynA(path + n, DLL_NAME, (int)(sizeof path - n));
     dll = LoadLibraryA(path);
     if (dll == NULL) {
         say("fakegame: cannot load ", path);
@@ -141,16 +191,21 @@ static int run(void)
 
     *(void **)&init = need(dll, "_grGlideInit@0");
     *(void **)&shutdown = need(dll, "_grGlideShutdown@0");
+#ifndef FK_GLIDE3
     *(void **)&query = need(dll, "_grSstQueryHardware@4");
+#endif
     *(void **)&select = need(dll, "_grSstSelect@4");
+#ifdef FK_GLIDE3
+    *(void **)&winopen_ctx = need(dll, "_grSstWinOpen@28");
+    *(void **)&winclose_ctx = need(dll, "_grSstWinClose@4");
+#else
     *(void **)&winopen = need(dll, "_grSstWinOpen@28");
     *(void **)&winclose = need(dll, "_grSstWinClose@0");
+#endif
     *(void **)&clear = need(dll, "_grBufferClear@12");
     *(void **)&swap = need(dll, "_grBufferSwap@4");
     *(void **)&dlmip = need(dll, "_grTexDownloadMipMap@16");
     *(void **)&dllevel = need(dll, "_grTexDownloadMipMapLevel@32");
-
-    *(void **)&getstate = need(dll, "_grGlideGetState@4");
 
     frames = env_num("SELFTEST_FRAMES", 100);
     origin = env_num("SELFTEST_ORIGIN", 0);
@@ -161,11 +216,28 @@ static int run(void)
     ab1 = env_num("SELFTEST_AB1", 0);
     ab2 = env_num("SELFTEST_AB2", 0);
     init();
+#ifdef FK_GLIDE3
+    pixfmt = env_num("SELFTEST_PIXFMT", 0);
+    if (pixfmt != 0) {
+        void *(__stdcall *procaddr)(const char *);
+
+        *(void **)&procaddr = need(dll, "_grGetProcAddress@4");
+        *(void **)&winopen_ext = procaddr("grSstWinOpenExt");
+        if (winopen_ext == NULL)
+            return 11;
+    }
+#define OPEN(r, o) ((ctx = winopen_ext != NULL \
+        ? winopen_ext(0, (int)(r), GR_REFRESH_60Hz, 0, (o), (FxU32)pixfmt, 2, 1) \
+        : winopen_ctx(0, (int)(r), GR_REFRESH_60Hz, 0, (o), 2, 1)) != 0)
+#define CLOSE() ((void)winclose_ctx(ctx))
+#else
     if (!query(&hw))
         return 6;
+#define OPEN(r, o) winopen(0, (int)(r), GR_REFRESH_60Hz, 0, (o), 2, 1)
+#define CLOSE() winclose()
+#endif
     select((int)board);
-    if (!winopen(0, (int)res, GR_REFRESH_60Hz, 0,
-                 origin == 1 ? GR_ORIGIN_LOWER_LEFT : GR_ORIGIN_UPPER_LEFT, 2, 1))
+    if (!OPEN(res, origin == 1 ? GR_ORIGIN_LOWER_LEFT : GR_ORIGIN_UPPER_LEFT))
         return 7;
     if (origin == 2)
         ((fn1)need(dll, "_grSstOrigin@4"))(GR_ORIGIN_LOWER_LEFT);
@@ -177,18 +249,17 @@ static int run(void)
     dllevel(1, 0, 0, 0, 0, 0, 0, NULL);
     for (f = 0; f < frames; f++) {
         if (reopen != 0 && f == frames / 2) {   /* a resolution change */
-            winclose();
-            if (!winopen(0, GR_RESOLUTION_1024x768, GR_REFRESH_60Hz, 0,
-                         GR_ORIGIN_UPPER_LEFT, 2, 1))
+            CLOSE();
+            if (!OPEN(GR_RESOLUTION_1024x768, GR_ORIGIN_UPPER_LEFT))
                 return 7;
             hostile_state(dll);
         }
         if (restart != 0 && f == frames / 2) {
-            winclose();
+            CLOSE();
             shutdown();
             init();
             select((int)board);
-            if (!winopen(0, (int)res, GR_REFRESH_60Hz, 0, GR_ORIGIN_UPPER_LEFT, 2, 1))
+            if (!OPEN(res, GR_ORIGIN_UPPER_LEFT))
                 return 7;
             hostile_state(dll);
         }
@@ -197,9 +268,9 @@ static int run(void)
         if ((ab1 != 0 && f == ab1 + KEY_FRAMES) || (ab2 != 0 && f == ab2 + KEY_FRAMES))
             shift_1(0);
         clear(BG_COLOR, 0, 0);
-        getstate(&before);
+        snapshot(dll, &before);
         swap(0);
-        getstate(&after);
+        snapshot(dll, &after);
         for (i = 0; i < sizeof before; i++) {
             if (((unsigned char *)&before)[i] != ((unsigned char *)&after)[i]) {
                 say("fakegame: the swap changed the Glide state", "");
@@ -207,7 +278,7 @@ static int run(void)
             }
         }
     }
-    winclose();
+    CLOSE();
     shutdown();
     if (!FreeLibrary(dll))
         return 8;

@@ -104,14 +104,20 @@ static void keep_hw(const GrHwConfiguration *hw)
 
 static void FX_CALL hk_swap(int interval)
 {
-    vo_core_swap(interval);
+    if (!vo_layer_inner())
+        vo_core_swap(interval);
+    vo_layer_enter();
     a.swap(interval);
+    vo_layer_leave();
 }
 
 static FxBool FX_CALL hk_query(GrHwConfiguration *hw)
 {
-    FxBool r = a.query(hw);
+    FxBool r;
 
+    vo_layer_enter();
+    r = a.query(hw);
+    vo_layer_leave();
     if (r && hw != NULL)
         keep_hw(hw);
     return r;
@@ -119,7 +125,9 @@ static FxBool FX_CALL hk_query(GrHwConfiguration *hw)
 
 static void FX_CALL hk_select(int which)
 {
+    vo_layer_enter();
     a.select(which);
+    vo_layer_leave();
     a.board = which;
     vo_core_select(which);
 }
@@ -128,9 +136,13 @@ static FxBool FX_CALL hk_winopen(FxU32 hwnd, GrScreenResolution_t res,
                                  GrScreenRefresh_t refresh, GrColorFormat_t cf,
                                  GrOriginLocation_t origin, int ncol, int naux)
 {
-    FxBool r = a.winopen(hwnd, res, refresh, cf, origin, ncol, naux);
+    int inner = vo_layer_inner();
+    FxBool r;
 
-    if (r) {
+    vo_layer_enter();
+    r = a.winopen(hwnd, res, refresh, cf, origin, ncol, naux);
+    vo_layer_leave();
+    if (r && !inner) {
         vo_card c;
         FxU32 w, h;
 
@@ -145,22 +157,29 @@ static FxBool FX_CALL hk_winopen(FxU32 hwnd, GrScreenResolution_t res,
         vo_core_card(a.board, &c);
         vo_api_size(&w, &h);
         vo_core_open(w, h, (ncol > 0 ? ncol : 0) + (naux > 0 ? naux : 0), 2,
-                     (int)refresh, 1);
+                     (int)refresh, !vo_aa_forced());
     }
     return r;
 }
 
 static void FX_CALL hk_winclose(void)
 {
-    vo_core_close();
+    if (!vo_layer_inner())
+        vo_core_close();
+    vo_layer_enter();
     a.winclose();
+    vo_layer_leave();
 }
 
 static void FX_CALL hk_shutdown(void)
 {
-    vo_core_reset();
-    a.board = 0;
+    if (!vo_layer_inner()) {
+        vo_core_reset();
+        a.board = 0;
+    }
+    vo_layer_enter();
     a.shutdown();
+    vo_layer_leave();
 }
 
 static void FX_CALL hk_dlmip(GrChipID_t tmu, FxU32 start, FxU32 even_odd, GrTexInfo *info)

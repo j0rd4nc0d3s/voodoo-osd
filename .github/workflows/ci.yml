@@ -148,4 +148,6 @@ jobs:
 
       - name: Compare exports
         if: steps.in.outputs.present == 'true'
-        run: tools/check-exports.sh dist/glide2x.dll src/exports.lst
+        run: |
+          tools/check-exports.sh dist/glide2x.dll src/exports.lst
+          tools/check-exports.sh dist/glide3x.dll src/exports3.lst

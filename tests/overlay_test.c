@@ -8,6 +8,10 @@
 #include "../src/api2.c"
 
 unsigned vo_pci_scan(void) { return 0; }
+void vo_layer_enter(void) {}
+void vo_layer_leave(void) {}
+int vo_layer_inner(void) { return 0; }
+DWORD GetEnvironmentVariableA(const char *n, char *o, DWORD s) { (void)n; (void)o; (void)s; return 0; }
 
 /* ---- fakes for the Win32 / proxy services ---- */
 static DWORD fake_tick;

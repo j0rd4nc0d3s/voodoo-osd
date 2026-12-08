@@ -31,6 +31,7 @@ typedef struct {
     DWORD dwSignature, dwStrucVersion, dwFileVersionMS, dwFileVersionLS;
 } VS_FIXEDFILEINFO;
 DWORD GetTickCount(void);
+DWORD GetEnvironmentVariableA(const char *, char *, DWORD);
 UINT GetPrivateProfileIntA(const char *, const char *, int, const char *);
 DWORD GetFileVersionInfoSizeA(LPSTR, DWORD *);
 BOOL GetFileVersionInfoA(LPSTR, DWORD, DWORD, void *);

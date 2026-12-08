@@ -5,13 +5,23 @@
  * triangles need is set here. That includes the origin: we draw with an upper
  * left one and grGlideSetState brings back whatever the game had.
  *
- * GrVertex wants floats. They are built with integer code (vo_f32), so this DLL
+ * Glide 3 has no fixed vertex: its vertex layout is saved and restored too.
+ *
+ * The vertices want floats. They are built with integer code (vo_f32), so this DLL
  * has no x87 instructions: the game's FPU control word and stack are not ours
  * to touch. */
 #include "vo_draw.h"
 
+#ifdef VO_GLIDE3
+#include <g3ext.h>
+typedef void (FX_CALL *fn_state_get)(void *);
+typedef void (FX_CALL *fn_state_set)(const void *);
+typedef FxU32 (FX_CALL *fn_get)(FxU32, FxU32, FxI32 *);
+typedef void (FX_CALL *fn_layout)(FxU32, FxI32, FxU32);
+#else
 typedef void (FX_CALL *fn_state_get)(GrState *);
 typedef void (FX_CALL *fn_state_set)(const GrState *);
+#endif
 typedef void (FX_CALL *fn_tri)(const void *, const void *, const void *);
 typedef void (FX_CALL *fn_combine)(GrCombineFunction_t, GrCombineFactor_t,
                                    GrCombineLocal_t, GrCombineOther_t, FxBool);
@@ -31,8 +41,26 @@ static struct {
     fn_int depth_mode, depth_mask, alpha_test, fog, chroma, render_buffer, cull,
            it_lighting, origin;
     fn_clip clip;
+#ifdef VO_GLIDE3
+    fn_state_get layout_get;
+    fn_state_set layout_set;
+    fn_layout layout;
+    fn_int coords, disable;
+    fn_get glide_get;
+#endif
 } p;
 
+#ifdef VO_GLIDE3
+/* The DLL says how large its state and vertex layout are; nothing is drawn if
+ * they do not fit here. */
+static FxU32 saved_state[4096];
+static FxU32 saved_layout[256];
+static int sizes_ok;            /* 0 = not asked yet, 1 = fit, -1 = too large */
+
+typedef struct {
+    FxU32 x, y, r, g, b, a;
+} vtx_t;
+#else
 /* The header says GrState is 312 bytes, but the DLL decides how much it writes
  * (later boards have more state), so leave plenty of room. */
 static union {
@@ -47,6 +75,7 @@ typedef struct {
 } vtx_t;
 
 typedef char vtx_matches_grvertex[sizeof(vtx_t) == sizeof(GrVertex) ? 1 : -1];
+#endif
 
 /* IEEE 754 single precision of an integer below 2^24 (exact), 0 otherwise.
  * It runs several times per rectangle: the top bit is found in five steps. */
@@ -89,8 +118,44 @@ int vo_glide_init(void)
     PROC(it_lighting, fn_int, "_grAlphaControlsITRGBLighting@4");
     PROC(origin, fn_int, "_grSstOrigin@4");
     PROC(clip, fn_clip, "_grClipWindow@16");
+#ifdef VO_GLIDE3
+    PROC(layout_get, fn_state_get, "_grGlideGetVertexLayout@4");
+    PROC(layout_set, fn_state_set, "_grGlideSetVertexLayout@4");
+    PROC(layout, fn_layout, "_grVertexLayout@12");
+    PROC(coords, fn_int, "_grCoordinateSpace@4");
+    PROC(disable, fn_int, "_grDisable@4");
+    PROC(glide_get, fn_get, "_grGet@12");
+    sizes_ok = 0;
+#endif
     return ok;
 }
+
+#ifdef VO_GLIDE3
+static int fits(FxU32 pname, unsigned room)
+{
+    FxI32 n = 0;
+
+    return p.glide_get(pname, sizeof n, &n) == sizeof n && n > 0 && (unsigned)n <= room;
+}
+
+/* Our vertex: window coordinates and float color; everything else off. */
+static void setup_layout(void)
+{
+    static const FxU32 off[] = {
+        GR_PARAM_Z, GR_PARAM_W, GR_PARAM_Q, GR_PARAM_FOG_EXT, GR_PARAM_PARGB,
+        GR_PARAM_ST0, GR_PARAM_ST1, GR_PARAM_ST2, GR_PARAM_Q0, GR_PARAM_Q1, GR_PARAM_Q2
+    };
+    unsigned i;
+
+    p.coords(GR_WINDOW_COORDS);
+    for (i = 0; i < sizeof off / sizeof off[0]; i++)
+        p.layout(off[i], 0, GR_PARAM_DISABLE);
+    p.layout(GR_PARAM_XY, 0, GR_PARAM_ENABLE);
+    p.layout(GR_PARAM_RGB, 2 * sizeof(FxU32), GR_PARAM_ENABLE);
+    p.layout(GR_PARAM_A, 5 * sizeof(FxU32), GR_PARAM_ENABLE);
+    p.disable(GR_STENCIL_MODE_EXT);      /* Voodoo4/5: ignored elsewhere */
+}
+#endif
 
 static void setup(FxU32 w, FxU32 h)
 {
@@ -120,7 +185,7 @@ static vtx_t quad[4];
 static void set_color(FxU32 rgb, FxU32 alpha)
 {
     FxU32 r = vo_f32((rgb >> 16) & 0xFF), g = vo_f32((rgb >> 8) & 0xFF);
-    FxU32 b = vo_f32(rgb & 0xFF), a = vo_f32(alpha), one = vo_f32(1);
+    FxU32 b = vo_f32(rgb & 0xFF), a = vo_f32(alpha);
     int i;
 
     for (i = 0; i < 4; i++) {
@@ -128,7 +193,9 @@ static void set_color(FxU32 rgb, FxU32 alpha)
         quad[i].g = g;
         quad[i].b = b;
         quad[i].a = a;
-        quad[i].oow = one;
+#ifndef VO_GLIDE3
+        quad[i].oow = vo_f32(1);
+#endif
     }
 }
 
@@ -158,7 +225,21 @@ void vo_glide_draw(const vo_scene *s, FxU32 w, FxU32 h)
 {
     if (s->n == 0)
         return;
+#ifdef VO_GLIDE3
+    if (sizes_ok == 0) {
+        sizes_ok = fits(GR_GLIDE_STATE_SIZE, sizeof saved_state) &&
+                   fits(GR_GLIDE_VERTEXLAYOUT_SIZE, sizeof saved_layout) ? 1 : -1;
+        if (sizes_ok < 0)
+            vo_log("overlay: cannot save the Glide state, the Glide renderer draws nothing");
+    }
+    if (sizes_ok < 0)
+        return;
+    p.get(saved_state);
+    p.layout_get(saved_layout);
+    setup_layout();
+#else
     p.get(&saved.state);
+#endif
     setup(w, h);
     if (s->background) {
         set_color(0x000000UL, VO_BG_ALPHA);
@@ -167,5 +248,10 @@ void vo_glide_draw(const vo_scene *s, FxU32 w, FxU32 h)
         text(s, 1, (int)w, (int)h, 0x000000UL); /* shadow first, then the text */
     }
     text(s, 0, (int)w, (int)h, s->rgb);
+#ifdef VO_GLIDE3
+    p.layout_set(saved_layout);
+    p.set(saved_state);
+#else
     p.set(&saved.state);
+#endif
 }
