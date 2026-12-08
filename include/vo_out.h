@@ -1,0 +1,24 @@
+/* voodoo-osd - output folders and files (src/output.c). Everything the proxy
+ * writes outside its log goes through here. */
+#ifndef VO_OUT_H
+#define VO_OUT_H
+
+#include "vo.h"
+
+enum { VO_OUT_BENCHMARKS, VO_OUT_SCREENSHOTS, VO_OUT_KINDS };
+
+/* Reads [output] and creates the folders; an invalid one falls back to the
+ * default next to the DLL. 'ini' is the full path of glideovl.ini. */
+void vo_out_init(const char *ini);
+
+/* Folder in use, without trailing backslash; "" = nothing can be written. */
+const char *vo_out_dir(int kind);
+
+/* Creates a new file <exe>_<date>_<time><tag>[_2.._999].<ext>, never an existing
+ * one, if the disk has room for 'need' bytes. 'tag' (up to 11 characters) and
+ * 'ext' (up to 4) are the program's own. path must hold MAX_PATH characters.
+ * Returns INVALID_HANDLE_VALUE (and logs why) on failure. */
+HANDLE vo_out_create(int kind, const SYSTEMTIME *when, const char *tag, const char *ext,
+                     unsigned long need, char *path, unsigned size);
+
+#endif

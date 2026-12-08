@@ -4,6 +4,7 @@
  * overlay follows the one in use.
  * A/B mode (Shift+1) switches between drawing and only measuring; see "A/B" below. */
 #include "vo_core.h"
+#include "vo_out.h"
 
 #define MAX_LINES 8
 #define LINE_CHARS VO_LINE_CHARS
@@ -770,5 +771,6 @@ int vo_core_renderer(const char *ini)
     }
     vo_log_s("overlay: renderer ", g.renderer == R_GLIDE ? "glide" : "lfb");
     g.active = 1;
+    vo_out_init(ini);
     return 1;
 }

@@ -8,6 +8,7 @@
 #include "../src/api2.c"
 
 unsigned vo_pci_scan(void) { return 0; }
+void vo_out_init(const char *ini) { (void)ini; }
 void vo_layer_enter(void) {}
 void vo_layer_leave(void) {}
 int vo_layer_inner(void) { return 0; }

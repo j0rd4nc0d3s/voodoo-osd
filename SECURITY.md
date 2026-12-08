@@ -30,6 +30,7 @@ The DLL is loaded **inside the process of a game**, so anything that lets an att
 - DLL loading: loading the real `glide2x.dll` / `glide3x.dll` from an unintended location (search-path or current-directory hijacking).
 - Parsing of `glideovl.ini`: unbounded lengths, invalid ranges, malicious paths.
 - Log file handling (unbounded growth, writing outside the DLL folder).
+- File writes: the proxy writes only the log (next to the DLL) and into the validated `benchmarks_dir` and `screenshots_dir`. Writing anywhere else, getting a network or Windows folder accepted, or overwriting an existing file is a vulnerability.
 - Integrity of release artifacts (checksums, attestations, workflow supply chain).
 
 Out of scope: bugs in games, in the real 3dfx driver, or in Windows 98 itself; and attacks that already require write access to the game folder, since that already allows replacing the DLL directly.

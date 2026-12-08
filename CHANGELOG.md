@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- `[output] benchmarks_dir` and `screenshots_dir` in `glideovl.ini`: where the upcoming benchmark and screenshot features will save their files (default: `voodoo-osd\Benchmarks` and `voodoo-osd\Screenshots` next to the DLL). The folders are validated and created when the game starts.
+
 ## [0.2.0] - 2026-12-08
 
 Adds `glide3x.dll` and support for every 3dfx card family. Tested on real hardware only with a Voodoo2 SLI pair and `glide2x.dll`; the other cards and `glide3x.dll` only against a fake Glide.

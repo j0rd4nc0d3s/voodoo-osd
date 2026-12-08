@@ -54,7 +54,7 @@ dist/           build output (git-ignored)
 1. Load the real DLL **only by absolute path** (`GetSystemDirectoryA` + file name, or an INI path that has been validated). Never rely on PATH or the current directory search.
 2. `strcpy`, `strcat`, `sprintf`, `gets` are **forbidden**. Use bounded versions with an explicit size and always terminate with `'\0'`.
 3. Validate and bound every INI value (length, ranges, paths).
-4. No network code. No writes outside the DLL's folder. The log has a maximum size.
+4. No network code. No writes outside the DLL's folder, except into the validated `benchmarks_dir` and `screenshots_dir` (all of it through `src/output.c`). The log stays next to the DLL and has a maximum size.
 5. Check the return value of every Win32 and Glide call. If the real DLL fails to load, fail safe without crashing the game.
 6. Compile with warnings as errors; `cppcheck` must be clean.
 7. Only the Win32 **ANSI** API available on Windows 98 (no `*W` functions that need Unicode support, no APIs introduced after Win98).

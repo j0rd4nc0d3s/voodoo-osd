@@ -93,7 +93,7 @@ Glide 1.x (`glide.dll`) is not supported. Details, special cases (32 bpp, FSAA, 
 
 ### Uninstallation
 
-Delete `glide2x.dll`, `glide3x.dll`, `glideovl.ini` and `glideovl.log` from the game folder. Nothing else is modified.
+Delete `glide2x.dll`, `glide3x.dll`, `glideovl.ini`, `glideovl.log` and the `voodoo-osd` folder from the game folder (and your own [output folders](#output-folders), if you set any). Nothing else is modified.
 
 ## Using it
 
@@ -181,6 +181,8 @@ All keys are optional. The file is read once, when the game starts.
 | `[general] log` | `1` | Write `glideovl.log` (never larger than 32 KiB) |
 | `[general] real_dll` | *(system dir)* | Absolute path to the real `glide2x.dll`. Validated: `X:\…\*.dll`, no `..` |
 | `[general] real_dll3` | *(system dir)* | The same for the real `glide3x.dll` |
+| `[output] benchmarks_dir` | `voodoo-osd\Benchmarks` | Where benchmarks are saved ([rules](#output-folders)) |
+| `[output] screenshots_dir` | `voodoo-osd\Screenshots` | Where screenshots are saved |
 | `[overlay] enabled` | `1` | `0` = pure pass-through, nothing is hooked or drawn |
 | `[overlay] renderer` | `auto` | `glide` (triangles), `lfb` (frame-buffer lock) or `auto` = `glide` ([details](#how-the-overlay-is-drawn)) |
 | `[overlay] size` | `0` | Text size in percent of the 5×7 font, 100–400. `0` = automatic by screen height: 100 up to 719 lines, 200 from 720, 300 from 1080. Whole multiples (100, 200, 300, 400) are the crisp sizes |
@@ -193,6 +195,20 @@ All keys are optional. The file is read once, when the game starts.
 | `[overlay] hotkey_alt` | `1` | `1` = either Alt key, `2` = left Alt only (Windows 9x may not tell them apart), `0` = the key alone |
 | `[overlay] ab_key` · `ab_shift` · `ab_alt` | `1` · `1` · `0` | A/B mode hotkey: key (as `hotkey_key`), require Shift, require Alt (as `hotkey_alt`). The game receives the keys too |
 | `[overlay] fps` · `frametime` · `info` · `resolution` · `memory` · `ram` | `1` | Show or hide each group of lines |
+
+### Output folders
+
+Benchmarks and screenshots (not available yet) will be saved in two folders, by default inside `voodoo-osd\` next to the DLL. They are created when the game starts, unless `enabled=0`.
+
+A folder of your own must be:
+
+- a full path on a local drive, below its root (`D:\3dfx\Shots`, not `D:\`);
+- not a network path (`\\server\share`) or a mapped network drive;
+- plain ASCII, at most 179 characters, without `..`, device names (`CON`, `NUL`, `COM1`…) or names ending in a dot or a space;
+- outside the Windows and system folders;
+- existing or creatable, and writable.
+
+Otherwise the default is used and `glideovl.log` says why. Apart from its log, the proxy writes nowhere else. File names are chosen by the program, an existing file is never overwritten, and nothing is written if the disk is nearly full.
 
 ## Verifying a download
 
@@ -246,5 +262,6 @@ The DLL lives inside the process of a game, so it is written defensively (bounde
 
 - **Instalación:** copia `glideovl.ini` y la DLL que use el juego (`glide2x.dll` o `glide3x.dll`; si no lo sabes, las dos) a la carpeta del juego, junto al `.exe`. **Nunca** sustituyas las DLL de `C:\WINDOWS\SYSTEM`.
 - **Uso:** **Alt + R** muestra u oculta el overlay y **Shift + 1** compara con y sin dibujarlo (el coste queda en `glideovl.log`). Todo se configura en `glideovl.ini` (qué líneas, tamaño, esquina, color y fondo del texto, el método de dibujado, la tecla, o `enabled=0` para desactivarlo).
-- **Desinstalación:** borra esos ficheros (y `glideovl.log`) de la carpeta del juego.
+- **Carpetas de salida:** `[output] benchmarks_dir` y `screenshots_dir` (por defecto, dentro de `voodoo-osd\` junto a la DLL). Rutas completas en un disco local; si no son válidas se usan las de por defecto y `glideovl.log` dice por qué.
+- **Desinstalación:** borra esos ficheros (y `glideovl.log` y la carpeta `voodoo-osd`) de la carpeta del juego.
 - **Verificación:** `sha256sum -c SHA256SUMS` y `gh attestation verify <zip> --repo j0rd4nc0d3s/voodoo-osd`. Descarga solo desde la página de Releases: una DLL proxy puede dar falsos positivos en el antivirus, y la verificación es la forma de comprobar que el fichero es el legítimo.
