@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- Voodoo2 boards were named `VOODOO` under Glide 2.x: their driver reports itself as a first generation Voodoo, so the model is now checked on the PCI bus.
+
 ### Added
 
 - Session statistics in `glideovl.log`: average FPS and frame time, 1% and 0.1% lows, best and worst second. `[stats] skip_seconds` leaves out intros and `show=1` puts a summary line on screen.

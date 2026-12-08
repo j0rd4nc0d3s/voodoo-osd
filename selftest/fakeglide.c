@@ -303,7 +303,8 @@ static void board(GrHwConfiguration *hw, int n, unsigned long family)
         hw->SSTs[n].sstBoard.SST96Config.tmuConfig.tmuRam = 4;
         return;
     }
-    hw->SSTs[n].type = family == 0 ? GR_SSTTYPE_Voodoo2 : GR_SSTTYPE_VOODOO;
+    /* like the real driver, a Voodoo2 says it is a first generation Voodoo */
+    hw->SSTs[n].type = GR_SSTTYPE_VOODOO;
     v->fbRam = family == 1 ? 2 : (family == 3 ? 16 : 4);
     v->fbiRev = 2;
     v->nTexelfx = family == 1 ? 1 : 2;

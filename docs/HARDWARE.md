@@ -5,6 +5,7 @@
 | API | Source | What the line shows |
 |-----|--------|---------------------|
 | Glide 2.x, Voodoo Graphics / Rush / Voodoo2 | `grSstQueryHardware` (type, frame buffer and TMU memory, SLI, number of boards) | `VOODOO 4MB SLI OFF`, `VOODOO RUSH 6MB`, `2X VOODOO2 12MB SLI` |
+| Glide 2.x, Voodoo2 | The PCI device ID (`121A:0002`), because its driver tells Glide 2.x games it is a first generation Voodoo; with a Voodoo also installed, the driver version decides | `VOODOO2 …`; `VOODOO …` if the registry has no Voodoo2 |
 | Glide 2.x, Banshee and later (driver 2.6x) | The PCI device ID in the registry (read only), because this runtime presents itself as a first generation Voodoo with made-up memory sizes | `BANSHEE UMA`, `VOODOO3 UMA`, `VOODOO4/5 UMA`; `BANSHEE OR LATER UMA` if the registry names none or several |
 | Glide 3.x | `grGetString(GR_HARDWARE)` and `grGet` once a window is open; everything is also written to `glideovl.log` | `VOODOO3 16MB UMA`, `VOODOO4/5 2 CHIPS 32MB/CHIP UMA` |
 

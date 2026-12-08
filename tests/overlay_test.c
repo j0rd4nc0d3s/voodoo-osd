@@ -7,7 +7,8 @@
 #include "../src/overlay.c"
 #include "../src/api2.c"
 
-unsigned vo_pci_scan(void) { return 0; }
+static unsigned fake_pci;
+unsigned vo_pci_scan(void) { return fake_pci; }
 void vo_out_init(const char *ini) { (void)ini; }
 void vo_layer_enter(void) {}
 void vo_layer_leave(void) {}
@@ -499,6 +500,24 @@ static void test_session(void)
     ini_skip = 0;
 }
 
+/* The Voodoo2 driver reports GR_SSTTYPE_VOODOO: the PCI bus tells them apart. */
+static void test_voodoo2_name(void)
+{
+    GrHwConfiguration hw;
+
+    memset(&hw, 0, sizeof hw);
+    hw.num_sst = 1;
+    hw.SSTs[0].type = GR_SSTTYPE_VOODOO;
+    hw.SSTs[0].sstBoard.VoodooConfig.fbRam = 4;
+    for (fake_pci = 0; fake_pci <= VO_PCI_VOODOO2; fake_pci += VO_PCI_VOODOO2) {
+        restart("lfb", NULL, NULL);
+        CHECK(((fn_query)hook("_grSstQueryHardware@4"))(&hw) == 1);
+        CHECK(((fn_winopen)hook("_grSstWinOpen@28"))(0, 0, 0, 0, 0, 2, 1) == 1);
+        CHECK(g.win[0].card.kind == (fake_pci ? VO_CARD_VOODOO2 : VO_CARD_VOODOO));
+    }
+    fake_pci = 0;
+}
+
 int main(void)
 {
     GrHwConfiguration hw;
@@ -635,6 +654,7 @@ int main(void)
     test_clock();
     test_cpu_wait();
     test_session();
+    test_voodoo2_name();
     printf(failed ? "%d FAILED\n" : "all overlay tests passed\n", failed);
     return failed != 0;
 }

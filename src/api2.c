@@ -35,7 +35,8 @@ static struct {
     fn_dim height;
 
     int uma_driver;            /* a Banshee-or-later DLL (2.6x) */
-    unsigned pci;              /* VO_PCI_*, only read for those */
+    unsigned minor;            /* of the real DLL version; 0 = unknown */
+    unsigned pci;              /* VO_PCI_*, read when first needed */
     int pci_read;
     GrHwConfiguration hw;
     int have_hw;
@@ -46,6 +47,16 @@ void vo_api_size(FxU32 *w, FxU32 *h)
 {
     *w = a.width();
     *h = a.height();
+}
+
+static unsigned pci_bits(void)
+{
+    if (!a.pci_read) {
+        a.pci_read = 1;
+        a.pci = vo_pci_scan();
+        vo_log_n("overlay: PCI device bits ", a.pci);
+    }
+    return a.pci;
 }
 
 /* What grSstQueryHardware says about board 'b'. The Banshee/Voodoo3 runtime
@@ -65,19 +76,15 @@ static void describe(int b, vo_card *c)
         return;
     c->boards = a.hw.num_sst;
     if (a.uma_driver) {
-        if (!a.pci_read) {
-            a.pci_read = 1;
-            a.pci = vo_pci_scan();
-            vo_log_n("overlay: Banshee-or-later driver, PCI device bits ", a.pci);
-        }
-        c->kind = vo_card_kind_from_pci(a.pci);
+        c->kind = vo_card_kind_from_pci(pci_bits());
         return;
     }
     switch (a.hw.SSTs[b].type) {
     case GR_SSTTYPE_VOODOO:
     case GR_SSTTYPE_Voodoo2:
         v = &a.hw.SSTs[b].sstBoard.VoodooConfig;
-        c->kind = a.hw.SSTs[b].type == GR_SSTTYPE_VOODOO ? VO_CARD_VOODOO : VO_CARD_VOODOO2;
+        c->kind = a.hw.SSTs[b].type == GR_SSTTYPE_Voodoo2 ||
+                  vo_card_is_voodoo2(pci_bits(), a.minor) ? VO_CARD_VOODOO2 : VO_CARD_VOODOO;
         c->sli = v->sliDetect != 0;
         c->fb_mb = v->fbRam;
         for (t = 0; t < v->nTexelfx && t < GLIDE_NUM_TMU; t++)
@@ -238,6 +245,7 @@ void vo_overlay_init(const char *ini, const char *real_dll_path)
         return;
     vo_core_version(real_dll_path, &major, &minor);
     a.uma_driver = major == 2 && minor >= 60 && minor < 70;
+    a.minor = minor;
 
     if (vo_install("_grBufferSwap@4", (void *)hk_swap) &&
         vo_install("_grSstQueryHardware@4", (void *)hk_query) &&

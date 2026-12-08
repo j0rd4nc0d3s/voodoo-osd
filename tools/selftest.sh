@@ -109,6 +109,19 @@ export WINEPREFIX="$tmp/prefix" WINEDEBUG=-all WINEDLLOVERRIDES="mscoree,mshtml=
 echo "== wine prefix"
 wine wineboot -i >/dev/null 2>&1 || { echo "error: cannot create a Wine prefix" >&2; exit 2; }
 
+# pci <device id>|none: what the registry of the Wine prefix says is installed.
+# By default a Voodoo2 (0002), which Glide 2 itself reports as a Voodoo.
+pci_key='HKLM\SYSTEM\CurrentControlSet\Enum\PCI'
+pci() {
+    for d in 0001 0002 0003 0005 0009; do
+        wine reg delete "$pci_key\VEN_121A&DEV_$d" /f >/dev/null 2>&1 || true
+    done
+    [ "$1" = none ] ||
+        wine reg add "$pci_key\VEN_121A&DEV_$1" /f >/dev/null 2>&1 ||
+        { echo "error: cannot write the test registry key" >&2; exit 2; }
+}
+pci 0002
+
 failed=0
 fake=union
 fail() { echo "FAIL [$scenario]: $*" >&2; failed=1; }
@@ -363,17 +376,6 @@ run_game output-disabled 'enabled=0\r\n' $timing
 [ ! -d "$dir/voodoo-osd" ] || fail "folders created in pass-through mode"
 
 # ---- every Glide 2.x family ----
-# pci <device id>|none: what the registry of the Wine prefix says is installed
-pci_key='HKLM\SYSTEM\CurrentControlSet\Enum\PCI'
-pci() {
-    for d in 0003 0005 0009; do
-        wine reg delete "$pci_key\VEN_121A&DEV_$d" /f >/dev/null 2>&1 || true
-    done
-    [ "$1" = none ] ||
-        wine reg add "$pci_key\VEN_121A&DEV_$1" /f >/dev/null 2>&1 ||
-        { echo "error: cannot write the test registry key" >&2; exit 2; }
-}
-
 # family <scenario> <fake build> <version> <card line> <export list> [VAR=value ...]
 family() {
     name=$1
@@ -393,9 +395,11 @@ family() {
     done
     drawn_with glide
 }
+pci 0001
 family v1 sst1 48 "VOODOO 4MB SLI OFF" exports/sst1.glide2x.lst FAKEGLIDE_FAMILY=1
 family v1-sli sst1 48 "2X VOODOO 4MB SLI" exports/sst1.glide2x.lst FAKEGLIDE_FAMILY=1 FAKEGLIDE_SLI=1
 family rush rush 48 "VOODOO RUSH 6MB" exports/rush-single.glide2x.lst FAKEGLIDE_FAMILY=2
+pci 0002
 family v2 cvg 56 "VOODOO2 12MB SLI OFF" exports/cvg.glide2x.lst
 family v2-sli cvg 56 "2X VOODOO2 12MB SLI" exports/cvg.glide2x.lst FAKEGLIDE_SLI=1
 family v2-second-board cvg 56 "VOODOO2 12MB SLI OFF BOARD 2/2" exports/cvg.glide2x.lst \
@@ -408,6 +412,9 @@ pci 0009
 family vsa100 h5 61 "VOODOO4/5 UMA" exports/h5.glide2x.lst FAKEGLIDE_FAMILY=3
 pci none
 family unknown-uma h5 61 "BANSHEE OR LATER UMA" exports/h5.glide2x.lst FAKEGLIDE_FAMILY=3
+# nothing on the PCI bus to go by: the name Glide gives
+family v2-no-pci cvg 56 "VOODOO 12MB SLI OFF" exports/cvg.glide2x.lst
+pci 0002
 
 # ---- Glide 3.x ----
 # run_game3 <scenario> <overlay INI lines> [VAR=value ...]; 'fake' names a g3 build
@@ -527,7 +534,7 @@ stat_is swap 80
 stat_is winopen 1
 stat_is triangles 0
 stat_is getstate 0
-pci none
+pci 0002
 
 # the game restarts Glide halfway: the overlay comes back, nothing is left behind
 fake=cvg

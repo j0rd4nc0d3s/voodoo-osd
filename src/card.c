@@ -7,9 +7,15 @@ int vo_card_is_uma(const vo_card *c)
     return c->kind >= VO_CARD_BANSHEE && c->kind <= VO_CARD_UMA;
 }
 
+int vo_card_is_voodoo2(unsigned pci_bits, unsigned driver_minor)
+{
+    return (pci_bits & VO_PCI_VOODOO2) != 0 &&
+           ((pci_bits & VO_PCI_VOODOO) == 0 || driver_minor >= 50);
+}
+
 int vo_card_kind_from_pci(unsigned bits)
 {
-    switch (bits) {
+    switch (bits & (VO_PCI_BANSHEE | VO_PCI_VOODOO3 | VO_PCI_VSA100)) {
     case VO_PCI_BANSHEE: return VO_CARD_BANSHEE;
     case VO_PCI_VOODOO3: return VO_CARD_VOODOO3;
     case VO_PCI_VSA100:  return VO_CARD_VSA100;
