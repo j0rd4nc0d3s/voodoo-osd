@@ -26,7 +26,9 @@ _grGlideSetState@4
 _grGlideSetVertexLayout@4
 _grGlideShutdown@0
 _grLfbLock@24
+_grLfbReadRegion@28
 _grLfbUnlock@8
+_grLoadGammaTable@16
 _grRenderBuffer@4
 _grSelectContext@4
 _grSstOrigin@4
@@ -39,3 +41,4 @@ _grTexDownloadMipMapLevel@32
 _grTexDownloadMipMapLevelPartial@40
 _grTexTextureMemRequired@8
 _grVertexLayout@12
+_guGammaCorrectionRGB@12

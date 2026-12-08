@@ -13,11 +13,13 @@ _grDepthBufferMode@4
 _grDepthMask@4
 _grDrawTriangle@12
 _grFogMode@4
+_grGammaCorrectionValue@4
 _grGlideGetState@4
 _grGlideInit@0
 _grGlideSetState@4
 _grGlideShutdown@0
 _grLfbLock@24
+_grLfbReadRegion@28
 _grLfbUnlock@8
 _grRenderBuffer@4
 _grSstOrigin@4

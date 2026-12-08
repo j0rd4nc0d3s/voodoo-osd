@@ -570,7 +570,27 @@ FxBool __stdcall fk_grLfbLock(GrLock_t type, GrBuffer_t buffer, GrLfbWriteMode_t
                               GrOriginLocation_t origin, FxBool pipeline,
                               GrLfbInfo_t *info)
 {
-    (void)type; (void)origin; (void)pipeline;
+    (void)origin; (void)pipeline;
+#ifdef FK_GLIDE3
+    /* a read lock of a 32 bpp window: a known pattern */
+    if ((type & GR_LFB_WRITE_ONLY) == 0 && is_open && pixel_format == GR_PIXFMT_ARGB_8888 &&
+        buffer == GR_BUFFER_BACKBUFFER && info != NULL) {
+        static FxU32 deep[MAX_W * MAX_H];
+        int x, y;
+
+        for (y = 0; y < scr_h; y++)
+            for (x = 0; x < scr_w; x++)
+                deep[y * scr_w + x] = ((FxU32)((y * 5) & 255) << 16) |
+                                      ((FxU32)((x * 3) & 255) << 8) | (FxU32)((x + y) & 255);
+        info->lfbPtr = deep;
+        info->strideInBytes = scr_w * 4;
+        info->writeMode = GR_LFBWRITEMODE_8888;
+        info->origin = GR_ORIGIN_UPPER_LEFT;
+        return FXTRUE;
+    }
+#else
+    (void)type;
+#endif
     n_lock++;
     if (!is_open || buffer != GR_BUFFER_BACKBUFFER ||
         mode != GR_LFBWRITEMODE_565 || info == NULL)
@@ -588,13 +608,53 @@ FxBool __stdcall fk_grLfbLock(GrLock_t type, GrBuffer_t buffer, GrLfbWriteMode_t
 
 FxBool __stdcall fk_grLfbUnlock(GrLock_t type, GrBuffer_t buffer)
 {
-    (void)type; (void)buffer;
+    (void)buffer;
+    if ((type & GR_LFB_WRITE_ONLY) == 0)
+        return FXTRUE;
     n_unlock++;
     if (lfb_flipped)
         flip_copy(back, lfb_flip);
     lfb_flipped = 0;
     return FXTRUE;
 }
+
+/* The back buffer, or (FAKEGLIDE_PATTERN=1) a pattern the test can recompute. */
+FxBool __stdcall fk_grLfbReadRegion(GrBuffer_t buffer, FxU32 x0, FxU32 y0, FxU32 w, FxU32 h,
+                                    FxU32 stride, void *to)
+{
+    int pattern = env_num("FAKEGLIDE_PATTERN", 0) != 0;
+    FxU32 x, y;
+
+    if (!is_open || buffer != GR_BUFFER_BACKBUFFER || x0 + w > (FxU32)scr_w ||
+        y0 + h > (FxU32)scr_h || stride < w * 2)
+        return FXFALSE;
+    for (y = 0; y < h; y++) {
+        unsigned short *row = (unsigned short *)((char *)to + y * stride);
+
+        for (x = 0; x < w; x++)
+            row[x] = pattern ? (unsigned short)((x0 + x) * 223 + (y0 + y) * 1021)
+                             : back[(y0 + y) * scr_w + x0 + x];
+    }
+    return FXTRUE;
+}
+
+/* The gamma functions take floats; here only their bits pass by. */
+#ifdef FK_GLIDE3
+void __stdcall fk_guGammaCorrectionRGB(FxU32 r, FxU32 g, FxU32 b)
+{
+    (void)r; (void)g; (void)b;
+}
+
+void __stdcall fk_grLoadGammaTable(FxU32 n, FxU32 *r, FxU32 *g, FxU32 *b)
+{
+    (void)n; (void)r; (void)g; (void)b;
+}
+#else
+void __stdcall fk_grGammaCorrectionValue(FxU32 value)
+{
+    (void)value;
+}
+#endif
 
 void __stdcall fk_grTexDownloadMipMap(GrChipID_t tmu, FxU32 start, FxU32 even_odd,
                                       GrTexInfo *info)

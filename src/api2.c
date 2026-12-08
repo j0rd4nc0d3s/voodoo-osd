@@ -4,6 +4,7 @@
  *   grSstSelect           the board in use: the overlay follows it
  *   grSstWinOpen/Close    window state and screen size
  *   grGlideShutdown       forget every window
+ *   grGammaCorrectionValue the gamma screenshots must apply
  *   grTexDownload*        track the texture memory written per TMU
  * If a needed function is missing or the INI disables it, nothing is hooked. */
 #include "vo_core.h"
@@ -21,6 +22,8 @@ typedef FxU32  (FX_CALL *fn_memreq)(FxU32, GrTexInfo *);
 typedef void   (FX_CALL *fn_dlpart)(GrChipID_t, FxU32, GrLOD_t, GrLOD_t, GrAspectRatio_t,
                                     GrTextureFormat_t, FxU32, void *, int, int);
 typedef FxU32  (FX_CALL *fn_dim)(void);
+/* a float argument, passed on as its bits: no FPU here */
+typedef void   (FX_CALL *fn_gamma)(FxU32);
 
 static struct {
     fn_swap swap;
@@ -35,6 +38,7 @@ static struct {
     vo_fn_calc calc;
     fn_dim width;
     fn_dim height;
+    fn_gamma gamma;            /* NULL = the DLL has none */
 
     int uma_driver;            /* a Banshee-or-later DLL (2.6x) */
     unsigned minor;            /* of the real DLL version; 0 = unknown */
@@ -233,6 +237,15 @@ static void FX_CALL hk_dlpart(GrChipID_t tmu, FxU32 start, GrLOD_t this_lod,
     tex_level(tmu, start, this_lod, large_lod, aspect, fmt, even_odd);
 }
 
+static void FX_CALL hk_gamma(FxU32 value)
+{
+    if (!vo_layer_inner())
+        vo_core_gamma(value, value, value);
+    vo_layer_enter();
+    a.gamma(value);
+    vo_layer_leave();
+}
+
 void vo_overlay_init(const char *ini, const char *real_dll_path)
 {
     unsigned major, minor;
@@ -252,6 +265,7 @@ void vo_overlay_init(const char *ini, const char *real_dll_path)
     a.dlpart = (fn_dlpart)vo_real_proc("_grTexDownloadMipMapLevelPartial@40");
     a.width = (fn_dim)vo_real_proc("_grSstScreenWidth@0");
     a.height = (fn_dim)vo_real_proc("_grSstScreenHeight@0");
+    a.gamma = (fn_gamma)vo_real_proc("_grGammaCorrectionValue@4");
 
     if (a.swap == NULL || a.winopen == NULL || a.winclose == NULL ||
         a.shutdown == NULL || a.query == NULL || a.select == NULL ||
@@ -275,7 +289,8 @@ void vo_overlay_init(const char *ini, const char *real_dll_path)
         vo_install("_grTexDownloadMipMap@16", (void *)hk_dlmip) &&
         vo_install("_grTexDownloadMipMapLevel@32", (void *)hk_dllevel) &&
         (a.dlpart == NULL ||
-         vo_install("_grTexDownloadMipMapLevelPartial@40", (void *)hk_dlpart)))
+         vo_install("_grTexDownloadMipMapLevelPartial@40", (void *)hk_dlpart)) &&
+        (a.gamma == NULL || vo_install("_grGammaCorrectionValue@4", (void *)hk_gamma)))
         vo_log("overlay: hooks installed");
     else
         vo_log("overlay: failed to install hooks");

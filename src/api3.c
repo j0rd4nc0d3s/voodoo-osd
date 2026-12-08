@@ -5,11 +5,13 @@
  *   grSelectContext       the context in use: the overlay follows it
  *   grGetProcAddress      to see grSstWinOpenExt (Voodoo4/5, 32 bpp)
  *   grGlideShutdown       forget every window
+ *   gamma functions       the gamma screenshots must apply
  *   grTexDownload*        track the texture memory written per TMU
  * The hardware is asked with grGet and grGetString once a window is open.
  * If a needed function is missing or the INI disables it, nothing is hooked. */
 #include "vo_core.h"
 #include <g3ext.h>
+#include "vo_shot.h"
 
 typedef void   (FX_CALL *fn_swap)(FxU32);
 typedef void   (FX_CALL *fn_select)(int);
@@ -26,6 +28,10 @@ typedef FxU32  (FX_CALL *fn_memreq)(FxU32, void *);
 typedef void   (FX_CALL *fn_dlpart)(FxI32, FxU32, FxI32, FxI32, FxI32, FxI32, FxU32, void *,
                                     int, int);
 
+/* float arguments are passed on as their bits: no FPU here */
+typedef void   (FX_CALL *fn_gamma)(FxU32, FxU32, FxU32);
+typedef void   (FX_CALL *fn_ramp)(FxU32, FxU32 *, FxU32 *, FxU32 *);
+
 static struct {
     fn_swap swap;
     fn_select select;
@@ -36,6 +42,8 @@ static struct {
     fn_get get;
     fn_string string;
     fn_procaddr procaddr;
+    fn_gamma gamma;            /* NULL = the DLL has none */
+    fn_ramp ramp;
     fn_dlmip dlmip;
     fn_dllevel dllevel;
     fn_memreq memreq;
@@ -315,6 +323,24 @@ static void FX_CALL hk_dlpart(FxI32 tmu, FxU32 start, FxI32 this_lod, FxI32 larg
     tex_level(tmu, start, this_lod, large_lod, aspect, fmt, even_odd);
 }
 
+static void FX_CALL hk_gamma(FxU32 red, FxU32 green, FxU32 blue)
+{
+    if (!vo_layer_inner())
+        vo_core_gamma(red, green, blue);
+    vo_layer_enter();
+    a.gamma(red, green, blue);
+    vo_layer_leave();
+}
+
+static void FX_CALL hk_ramp(FxU32 entries, FxU32 *red, FxU32 *green, FxU32 *blue)
+{
+    if (!vo_layer_inner())
+        vo_shot_game_table(entries, red, green, blue);
+    vo_layer_enter();
+    a.ramp(entries, red, green, blue);
+    vo_layer_leave();
+}
+
 void vo_overlay_init(const char *ini, const char *real_dll_path)
 {
     unsigned major, minor;
@@ -330,6 +356,8 @@ void vo_overlay_init(const char *ini, const char *real_dll_path)
     a.get = (fn_get)vo_real_proc("_grGet@12");
     a.string = (fn_string)vo_real_proc("_grGetString@4");
     a.procaddr = (fn_procaddr)vo_real_proc("_grGetProcAddress@4");
+    a.gamma = (fn_gamma)vo_real_proc("_guGammaCorrectionRGB@12");
+    a.ramp = (fn_ramp)vo_real_proc("_grLoadGammaTable@16");
     a.dlmip = (fn_dlmip)vo_real_proc("_grTexDownloadMipMap@16");
     a.dllevel = (fn_dllevel)vo_real_proc("_grTexDownloadMipMapLevel@32");
     a.memreq = (fn_memreq)vo_real_proc("_grTexTextureMemRequired@8");
@@ -357,7 +385,9 @@ void vo_overlay_init(const char *ini, const char *real_dll_path)
         vo_install("_grTexDownloadMipMap@16", (void *)hk_dlmip) &&
         vo_install("_grTexDownloadMipMapLevel@32", (void *)hk_dllevel) &&
         (a.dlpart == NULL ||
-         vo_install("_grTexDownloadMipMapLevelPartial@40", (void *)hk_dlpart)))
+         vo_install("_grTexDownloadMipMapLevelPartial@40", (void *)hk_dlpart)) &&
+        (a.gamma == NULL || vo_install("_guGammaCorrectionRGB@12", (void *)hk_gamma)) &&
+        (a.ramp == NULL || vo_install("_grLoadGammaTable@16", (void *)hk_ramp)))
         vo_log("overlay: hooks installed");
     else
         vo_log("overlay: failed to install hooks");

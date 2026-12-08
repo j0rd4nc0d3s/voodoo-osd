@@ -407,6 +407,61 @@ stat_is pixels_elsewhere 0
 run_game bench-close "$fixed" SELFTEST_FRAMES=400 FAKEGLIDE_SWAP_US=10000 SELFTEST_BENCH1=50
 check_bench "$dir/voodoo-osd/Benchmarks"
 
+# ---- screenshots ----
+# the_shot <folder> <extension>: the only picture there
+the_shot() { find "$1" -name "fakegame_*.$2" 2>/dev/null | head -n 1; }
+# picture <folder> <extension> <pattern16|pattern32|blue> <gamma>: every pixel
+picture() {
+    file=$(the_shot "$1" "$2")
+    if [ -z "$file" ]; then
+        fail "no .$2 screenshot in $1"
+    else
+        python3 -I tests/image_check.py --shot "$file" "$3" "$4" || fail "wrong picture $file"
+    fi
+}
+shots="SELFTEST_FRAMES=200 FAKEGLIDE_SWAP_US=10000 SELFTEST_SHOT=100"
+shot_dir=$tmp/shots-out
+
+# nothing sets the gamma: 1.3, PNG, in the configured folder
+# shellcheck disable=SC2086
+run_game shot-png "${fixed}[output]\r\nscreenshots_dir=$(wpath "$shot_dir")\r\n[screenshot]\r\nformat=png\r\n" \
+    $shots FAKEGLIDE_PATTERN=1
+picture "$shot_dir" png pattern16 1.3
+log_has "screenshot: saved "
+log_has "screenshot: the driver's, gamma 1.300 1.300 1.300"
+
+# the game sets 1.7
+# shellcheck disable=SC2086
+run_game shot-game-gamma "$fixed" $shots FAKEGLIDE_PATTERN=1 SELFTEST_GAMMA=1
+picture "$dir/voodoo-osd/Screenshots" bmp pattern16 1.7
+log_has "screenshot: set by the game"
+
+# forced to 1.0: the raw frame buffer
+# shellcheck disable=SC2086
+run_game shot-raw "${fixed}[screenshot]\r\ngamma=1.0\r\n" $shots FAKEGLIDE_PATTERN=1 SELFTEST_GAMMA=1
+picture "$dir/voodoo-osd/Screenshots" bmp pattern16 1.0
+
+# a driver setting in the environment
+# shellcheck disable=SC2086
+run_game shot-env "$fixed" $shots FAKEGLIDE_PATTERN=1 SSTV2_GAMMA=2.2
+picture "$dir/voodoo-osd/Screenshots" bmp pattern16 2.2
+
+# clean by default: the overlay is on screen but not in the picture
+# shellcheck disable=SC2086
+run_game shot-clean "$fixed" $shots
+picture "$dir/voodoo-osd/Screenshots" bmp blue 1.0
+stat_gt0 pixels_in_corner
+
+# include_overlay=1: now it is
+# shellcheck disable=SC2086
+run_game shot-overlay "${fixed}[screenshot]\r\ninclude_overlay=1\r\n" $shots
+file=$(the_shot "$dir/voodoo-osd/Screenshots" bmp)
+if [ -z "$file" ]; then
+    fail "no screenshot with the overlay"
+elif python3 -I tests/image_check.py --shot "$file" blue 1.0 >/dev/null 2>&1; then
+    fail "the overlay is missing from the picture"
+fi
+
 # ---- every Glide 2.x family ----
 # family <scenario> <fake build> <version> <card line> <export list> [VAR=value ...]
 family() {
@@ -538,6 +593,15 @@ run_game3 g3-32bpp-lfb "${fixed}renderer=lfb\r\n" $timing FAKEGLIDE_FAMILY=5 SEL
 log_has "the LFB renderer only writes plain RGB565"
 stat_is lock 0
 stat_is pixels_in_corner 0
+
+# 32 bpp on Voodoo4/5, through a read lock
+fake=g3-h5
+pci 0009
+run_game3 shot-32bpp "${fixed}[screenshot]\r\nformat=png\r\ngamma=1.0\r\n" \
+    SELFTEST_FRAMES=200 FAKEGLIDE_SWAP_US=10000 SELFTEST_SHOT=100 FAKEGLIDE_FAMILY=5 SELFTEST_PIXFMT=5
+picture "$dir/voodoo-osd/Screenshots" png pattern32 1.0
+pci 0002
+fake=union
 
 # ---- both proxies at once: glide2x.dll is a wrapper over glide3x.dll ----
 pci 0009

@@ -90,4 +90,23 @@ void GetLocalTime(SYSTEMTIME *);
 BOOL GetVersionExA(OSVERSIONINFOA *);
 BOOL WriteFile(HANDLE, const void *, DWORD, DWORD *, void *);
 BOOL CloseHandle(HANDLE);
+/* src/shot.c */
+typedef long LONG;
+typedef void *HKEY;
+typedef unsigned char *LPBYTE;
+#define KEY_READ 0x20019U
+#define ERROR_SUCCESS 0L
+LONG RegOpenKeyExA(HKEY, const char *, DWORD, DWORD, HKEY *);
+LONG RegQueryValueExA(HKEY, const char *, DWORD *, DWORD *, LPBYTE, DWORD *);
+LONG RegCloseKey(HKEY);
+#define HKEY_LOCAL_MACHINE ((HKEY)2)
+#define HKEY_CURRENT_USER ((HKEY)1)
+#define REG_SZ 1U
+#define MEM_RELEASE 0x8000U
+BOOL VirtualFree(void *, size_t, DWORD);
+typedef DWORD (*LPTHREAD_START_ROUTINE)(LPVOID);
+HANDLE CreateThread(void *, size_t, LPTHREAD_START_ROUTINE, LPVOID, DWORD, DWORD *);
+DWORD WaitForSingleObject(HANDLE, DWORD);
+#define WAIT_OBJECT_0 0U
+#define VK_F12 0x7B
 #endif

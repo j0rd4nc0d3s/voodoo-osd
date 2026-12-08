@@ -13,11 +13,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Screenshots (Alt+F12, `[screenshot]` in `glideovl.ini`): BMP or PNG with the card's gamma applied, 16 and 32 bpp, written by a second thread, without the overlay unless `include_overlay=1`.
 - Processor model and approximate speed in `glideovl.log` and in benchmark summaries.
 - Benchmark recording (Alt+F11, `[benchmark]` in `glideovl.ini`): a Fraps style frame time CSV and a text summary, with an on-screen countdown and `REC` indicator.
 - Session statistics in `glideovl.log`: average FPS and frame time, 1% and 0.1% lows, best and worst second. `[stats] skip_seconds` leaves out intros and `show` puts the lows on screen.
 - Frame times and FPS now come from `QueryPerformanceCounter` in microseconds.
-- `[output] benchmarks_dir` and `screenshots_dir` in `glideovl.ini`: where benchmarks and the upcoming screenshots are saved (default: `voodoo-osd\Benchmarks` and `voodoo-osd\Screenshots` next to the DLL). The folders are validated and created when the game starts.
+- `[output] benchmarks_dir` and `screenshots_dir` in `glideovl.ini`: where benchmarks and screenshots are saved (default: `voodoo-osd\Benchmarks` and `voodoo-osd\Screenshots` next to the DLL). The folders are validated and created when the game starts.
 
 ### Changed
 
