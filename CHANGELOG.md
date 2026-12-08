@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-08
+
+Adds `glide3x.dll` and support for every 3dfx card family. Tested on real hardware only with a Voodoo2 SLI pair and `glide2x.dll`; the other cards and `glide3x.dll` only against a fake Glide.
+
 ### Added
 
 - `glide3x.dll`: a second proxy for Glide 3.x games, with the same overlay, `glideovl.ini` and log. It saves and restores the vertex layout too, and supports 32 bpp windows opened with `grSstWinOpenExt`. `[general] real_dll3` is its `real_dll`.
@@ -38,5 +42,6 @@ First release: a Glide 2.x proxy with an on-screen overlay for Voodoo / Voodoo2 
 - Host-side unit tests of the overlay logic (`make test`).
 - Repository scaffolding: community files, CI, CodeQL, OpenSSF Scorecard, workflow linting and a verifiable release workflow.
 
-[Unreleased]: https://github.com/j0rd4nc0d3s/voodoo-osd/compare/v0.1.0...HEAD
+[Unreleased]: https://github.com/j0rd4nc0d3s/voodoo-osd/compare/v0.2.0...HEAD
+[0.2.0]: https://github.com/j0rd4nc0d3s/voodoo-osd/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/j0rd4nc0d3s/voodoo-osd/releases/tag/v0.1.0
