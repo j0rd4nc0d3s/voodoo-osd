@@ -40,11 +40,11 @@ OBJS2 := $(COMMON:%=$(G2)/%.obj) $(G2)/api2.obj $(G2)/exports_gen.obj $(G2)/stub
 OBJS3 := $(COMMON:%=$(G3)/%.obj) $(G3)/api3.obj $(G3)/exports_gen.obj $(G3)/stubs.obj
 HEADERS := include/vo.h include/vo_draw.h include/vo_core.h include/vo_card.h include/vo_out.h include/vo_clock.h include/vo_stats.h include/vo_bench.h include/vo_cpu.h include/vo_texmem.h include/vo_image.h include/vo_shot.h include/vo_opts.h include/vo_lines.h
 
-.PHONY: all dist clean test check-ini FORCE
+.PHONY: all dist clean test check-ini FORCE tool
 
 third_party/glide2x/sst1/glide.h third_party/glide3x/h5/glide.h:
 	@echo "error: Glide headers missing; run tools/fetch-glide-headers.sh" >&2; exit 1
-all: $(B)/glide2x.dll $(B)/glide3x.dll
+all: $(B)/glide2x.dll $(B)/glide3x.dll $(B)/voodoo-osd.exe
 
 $(G2) $(G3):
 	mkdir -p $@
@@ -84,6 +84,36 @@ $(G3)/version.res: src/version.rc Makefile $(B)/version.stamp | $(G3)
 
 %/stubs.obj: %/stubs.asm
 	$(AS) -zq -fo=$@ $<
+
+# ---- voodoo-osd.exe, the configuration tool (app/): shares some of src/ with the proxies ----
+GA := $(B)/app
+APP_SHARED := options lines card scene font gamma path str output log
+APP_OWN := main cfg page preview verinfo selftest
+OBJSA := $(APP_SHARED:%=$(GA)/%.obj) $(APP_OWN:%=$(GA)/%.obj)
+CFLAGSA := $(CFLAGS) -i=app -i=third_party/glide2x/sst1
+APP_HEADERS := app/app.h app/res/resource.h $(HEADERS)
+
+$(GA):
+	mkdir -p $@
+
+$(GA)/%.obj: src/%.c $(HEADERS) $(B)/version.stamp third_party/glide2x/sst1/glide.h | $(GA)
+	$(CC) $(CFLAGSA) -fo=$@ $<
+$(GA)/%.obj: app/%.c $(APP_HEADERS) $(B)/version.stamp third_party/glide2x/sst1/glide.h | $(GA)
+	$(CC) $(CFLAGSA) -fo=$@ $<
+
+$(GA)/voodoo-osd.res: app/res/voodoo-osd.rc app/res/resource.h Makefile $(B)/version.stamp | $(GA)
+	wrc -q -r -bt=nt -dVO_RC_NUM=$(VER_NUM) '-dVO_RC_STR="$(VERSION)"' -i=app/res -i=$(WATCOM)/h -i=$(WATCOM)/h/nt -fo=$@ $<
+
+$(B)/voodoo-osd.exe: $(OBJSA) $(GA)/voodoo-osd.res Makefile
+	{ echo "system nt_win"; \
+	  echo "option quiet, nodefaultlibs, start='_start@0', offset=0x00400000, stack=0x100000"; \
+	  echo "option resource=$(GA)/voodoo-osd.res"; \
+	  echo "libpath $(WATCOM)/lib386/nt"; \
+	  echo "libpath $(WATCOM)/lib386"; \
+	  echo "library kernel32, user32, gdi32, comctl32, comdlg32, version, advapi32"; \
+	  for o in $(OBJSA); do echo "file $$o"; done; \
+	  echo "name $@"; } > $(GA)/voodoo-osd.lnk
+	$(LD) @$(GA)/voodoo-osd.lnk
 
 # NOTE: '@' starts a file reference in wlink directives, so decorated names are quoted.
 # $(call link,<dll name>,<objects>,<export list>,<image base>,<resource file>)
