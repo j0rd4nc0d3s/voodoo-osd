@@ -112,6 +112,7 @@ typedef struct {
     known_entry e[KNOWN_MAX];
     int n;
     int dropped;                        /* entries of the file that were not valid paths */
+    char last[MAX_PATH];                /* the game folder edited last time, "" = the template */
 } known_t;
 
 void known_load(known_t *k, const char *tool_dir);
@@ -119,6 +120,11 @@ int known_find(const known_t *k, const char *path);
 int known_add(known_t *k, const char *path);
 void known_remove(known_t *k, int index);
 int known_save(const known_t *k);
+void known_set_last(known_t *k, const char *folder);
+#define NPAGES 4
+extern HWND g_pages[NPAGES];       /* Overlay, Capture, Install, About */
+extern known_t g_known;             /* the one the window and the Install page share */
+extern cfg_t app_cfg;                /* the settings being edited */
 
 /* ---- preview.c ---- */
 
@@ -151,6 +157,7 @@ void bind_combo_add(HWND dlg, int ctl, const char *text);
 #define WM_APP_REFRESH (WM_APP + 1)     /* window -> page: show the settings again */
 #define WM_APP_VALIDATE (WM_APP + 2)    /* window -> page: a value elsewhere changed */
 #define WM_APP_OPEN (WM_APP + 3)        /* page -> window: edit the glideovl.ini in lParam (a path) */
+#define WM_APP_KNOWN (WM_APP + 4)       /* page -> window: the list of games changed */
 BOOL CALLBACK page_proc(HWND dlg, UINT msg, WPARAM wp, LPARAM lp);      /* Overlay */
 BOOL CALLBACK capture_proc(HWND dlg, UINT msg, WPARAM wp, LPARAM lp);   /* Capture */
 BOOL CALLBACK install_proc(HWND dlg, UINT msg, WPARAM wp, LPARAM lp);   /* Install */
@@ -170,6 +177,10 @@ int st_write_file(const char *path, const char *text);
 unsigned st_read_file(const char *path, char *out, unsigned size);
 int st_has(const char *text, const char *part);
 void selftest_install(void);
+int st_open(const char *folder);
+void st_close(void);
+/* "/guitest": drives the open window with messages (guitest.c); returns the failures. */
+int app_guitest(HWND dlg);
 
 extern HINSTANCE g_inst;
 

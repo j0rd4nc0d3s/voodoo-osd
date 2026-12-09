@@ -48,8 +48,12 @@ void known_load(known_t *k, const char *tool_dir)
 
     k->n = 0;
     k->dropped = 0;
+    k->last[0] = '\0';
     vo_strlcpy(k->ini, sizeof k->ini, tool_dir);
     vo_strlcat(k->ini, sizeof k->ini, "\\voodoo-osd.ini");
+    if (GetPrivateProfileStringA("tool", "last", "", path, sizeof path, k->ini) < sizeof path - 1 &&
+        path_ok(path))
+        vo_strlcpy(k->last, sizeof k->last, path);             /* validated again before it is used */
     count = GetPrivateProfileIntA("installed", "count", 0, k->ini);
     if (count > KNOWN_MAX)
         count = KNOWN_MAX;
@@ -101,11 +105,22 @@ void known_remove(known_t *k, int index)
     k->n--;
 }
 
+void known_set_last(known_t *k, const char *folder)
+{
+    if (folder != NULL && path_ok(folder))
+        vo_strlcpy(k->last, sizeof k->last, folder);
+    else
+        k->last[0] = '\0';
+}
+
 int known_save(const known_t *k)
 {
     char key[16], num[12];
     int i;
 
+    (void)WritePrivateProfileStringA("tool", NULL, NULL, k->ini);
+    if (!WritePrivateProfileStringA("tool", "last", k->last, k->ini))
+        return 0;
     (void)WritePrivateProfileStringA("installed", NULL, NULL, k->ini);     /* the whole section */
     num[0] = '\0';
     vo_cat_dec(num, sizeof num, (unsigned long)k->n, 0);

@@ -7,7 +7,7 @@
 #define IDI_APP         1
 #define IDB_BACKDROP    2
 
-#define IDC_INI_PATH    200
+#define IDC_PROFILE     200
 #define IDC_BROWSE      201
 #define IDC_TAB         202
 #define IDC_STATUS      203
@@ -163,6 +163,8 @@
 #define IDS_LICENSE     79
 #define IDS_BAD_DLL     80
 #define IDS_SAVE_FIRST  81
+#define IDS_TEMPLATE    82
+#define IDS_NO_INI_THERE 83
 
 /* options with names to show: IDS_xxx + index of the name */
 #define IDS_RENDERER    100

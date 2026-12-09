@@ -315,6 +315,28 @@ static void test_uninstall(const char *games)
     st_check(!inst_uninstall("C:\\nowhere", &o, &r, err, sizeof err), "uninstall refuses a bad folder");
 }
 
+static void test_names(void)
+{
+    char n[40];
+
+    inst_game_name("C:\\Games\\Unreal Gold", n, sizeof n);
+    st_check(!lstrcmpA(n, "Unreal_Gold"), "a game's folder name, made safe");
+    inst_game_name("C:\\Games\\Unreal Gold\\System", n, sizeof n);
+    st_check(!lstrcmpA(n, "Unreal_Gold_System"), "System is preceded by the game's folder");
+    inst_game_name("C:\\Games\\Unreal Tournament\\System\\", n, sizeof n);
+    st_check(!lstrcmpA(n, "Unreal_Tournament_System"), "a trailing backslash is ignored");
+    inst_game_name("C:\\Quake2\\BIN", n, sizeof n);
+    st_check(!lstrcmpA(n, "Quake2_BIN"), "BIN too, in any case");
+    inst_game_name("C:\\System", n, sizeof n);
+    st_check(!lstrcmpA(n, "System"), "System at the top of a drive has no folder above it");
+    inst_game_name("C:\\Games\\a...", n, sizeof n);
+    st_check(!lstrcmpA(n, "a"), "dots at the end go");
+    inst_game_name("C:\\Games\\CON", n, sizeof n);
+    st_check(n[0] != '\0', "a name is always made");
+    inst_game_name("C:\\Games\\Un\xE9 \xFF%", n, sizeof n);
+    st_check(!lstrcmpA(n, "Un____"), "characters that are not plain ASCII become _");
+}
+
 static void test_known(const char *pkg, const char *games)
 {
     static known_t k, k2;
@@ -337,9 +359,13 @@ static void test_known(const char *pkg, const char *games)
     st_check(known_add(&k, upper) && k.n == 3, "the same folder in capitals is not added twice");
     st_check(!known_add(&k, "relative") && !known_add(&k, "\\\\server\\share\\x") && k.n == 3,
              "bad paths are not added");
+    known_set_last(&k, b);
     st_check(known_save(&k), "save the list");
     known_load(&k2, pkg);
     st_check(k2.n == 3 && k2.dropped == 0 && !lstrcmpA(k2.e[1].path, b), "the list loads again");
+    st_check(!lstrcmpA(k2.last, b), "and the game edited last");
+    known_set_last(&k, "relative");
+    st_check(k.last[0] == '\0', "a last game that is not a plain path is forgotten");
     (void)RemoveDirectoryA(gone);
     known_load(&k2, pkg);
     st_check(k2.n == 3 && k2.e[2].missing && !k2.e[0].missing, "a folder that is gone is marked");
@@ -351,9 +377,9 @@ static void test_known(const char *pkg, const char *games)
                                 "dir3=C:\\WINDOWS\\x\r\ndir4=C:\\a\\..\\b\r\ndir5=\r\n"), "write a hostile list");
     known_load(&k2, pkg);
     st_check(k2.n == 0 && k2.dropped >= 5, "none of it is accepted");
-    st_check(st_write_file(ini, "[installed]\r\ncount=1000000\r\n"), "an absurd count");
+    st_check(st_write_file(ini, "[tool]\r\nlast=C:\\WINDOWS\\x\r\n[installed]\r\ncount=1000000\r\n"), "an absurd count");
     known_load(&k2, pkg);
-    st_check(k2.n == 0, "the count is bounded");
+    st_check(k2.n == 0 && k2.last[0] == '\0', "the count is bounded and a hostile last game is not kept");
 }
 
 static void test_scan(void)
@@ -391,6 +417,7 @@ void selftest_install(void)
     }
     in(games, sizeof games, st_dir, "games");
     mkdirs(games);
+    test_names();
     test_plans(pkg, games);
     test_uninstall(games);
     test_known(pkg, games);

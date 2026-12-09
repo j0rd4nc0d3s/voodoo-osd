@@ -27,9 +27,9 @@ STYLE DS_MODALFRAME | DS_3DLOOK | DS_CENTER | DS_SETFONT | WS_POPUP | WS_CAPTION
 CAPTION "voodoo-osd"
 FONT 8, "MS Sans Serif"
 BEGIN
-    LTEXT "Settings &file:", -1, 6, 8, 48, 8
-    EDITTEXT IDC_INI_PATH, 56, 6, 278, 12, ES_AUTOHSCROLL | ES_READONLY
-    PUSHBUTTON "&Browse...", IDC_BROWSE, 340, 5, 50, 14
+    LTEXT "Pro&file:", -1, 6, 8, 26, 8
+    COMBOBOX IDC_PROFILE, 34, 6, 296, 120, CBS_DROPDOWNLIST | WS_VSCROLL | WS_TABSTOP
+    PUSHBUTTON "Add game...", IDC_BROWSE, 336, 5, 54, 14
     CONTROL "", IDC_TAB, "SysTabControl32", WS_TABSTOP | WS_CLIPSIBLINGS, 6, 24, 384, 204
     LTEXT "", IDC_STATUS, 6, 236, 240, 16, SS_LEFT
     DEFPUSHBUTTON "&Save", IDC_SAVE, 252, 236, 44, 14
@@ -200,6 +200,8 @@ BEGIN
     IDS_ALT_LEFT, "Left Alt only"
     IDS_KEY_NONE, "None"
     IDS_AUTO, "Automatic"
+    IDS_TEMPLATE, "Template for new games"
+    IDS_NO_INI_THERE, "There is no glideovl.ini in that game folder. Use the Install tab to put one there."
     IDS_TAB_INSTALL, "Install"
     IDS_TAB_ABOUT, "About"
     IDS_EXE_FILTER, "Programs (*.exe)"

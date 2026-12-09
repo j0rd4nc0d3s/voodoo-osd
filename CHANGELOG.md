@@ -14,9 +14,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - *Capture* tab: benchmark recording, statistics, screenshots (gamma automatic or fixed, with a before/after sample) and the output folders, checked with the proxy's own rules; it warns when two keys clash.
   - *Install* tab: reads the game's `.exe` to see which Glide DLL it uses; shows what Install will do to each file before you press it; installs and uninstalls; keeps a list of the games installed in; shows the 3dfx cards of the system; advanced settings and buttons to open the log and output folders. It never overwrites or deletes a DLL that is not voodoo-osd (checked by the version resource), never touches the Windows folders and never overwrites a `glideovl.ini`.
   - Saving writes only the changed keys with `WritePrivateProfileStringA` (comments and unknown keys stay), makes a `.bak` first and checks that the file reads back as set. Installing a game writes `benchmarks_dir` / `screenshots_dir` pointing to `Benchmarks\<game>` and `Screenshots\<game>` under the tool's folder.
+- Game profiles in the tool: a list at the top with one entry per game (which of our DLLs it has, and its folder) plus the template; choosing one edits that game's own `glideovl.ini`. *Add game...* adds a game installed by hand. The game edited last is remembered in `voodoo-osd.ini`.
 - The tool's icon is the 3dfx logo, and the overlay preview is painted over a sample game picture and shows the overlay at a readable size by default (`tools/make-assets.py` makes both from `img/`).
 - `tools/check-ini.sh`: `glideovl.ini` and the README option table are checked against the option table of the code in CI.
 - A version resource in `glide2x.dll` and `glide3x.dll` (product `voodoo-osd`, the release version and a description): it shows in the Windows file properties and lets the configuration tool tell our DLLs from the real ones before it replaces or deletes anything.
+
+### Fixed
+
+- Defaults did nothing when no `glideovl.ini` was open (for example the tool in a folder without one); it now always resets the controls, and with no file open the controls start at the defaults. For a game folder called `System`, `Bin`... the output folders are named after the folder above it too (`Unreal_Gold_System`), so two games do not share `Benchmarks\System`.
 
 ### Changed
 

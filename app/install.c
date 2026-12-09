@@ -51,24 +51,60 @@ int inst_folder_ok(const char *dir, const char **why)
     return w == NULL;
 }
 
-/* The game's folder name, made safe to be a folder name of ours: letters, digits,
- * '.', '-' and '_' only, no leading or trailing dot, at most 32 characters. */
-void inst_game_name(const char *game_dir, char *out, unsigned size)
+/* Folder names that say nothing about the game (Unreal Gold keeps its program in
+ * "System"): the name of the game's folder above is used with them. */
+static int generic_name(const char *s, unsigned len)
 {
-    unsigned n = vo_strlen(game_dir), i, o = 0, start;
+    static const char *const names[] = { "system", "bin", "binaries", "release", "game", "exe", "glide" };
+    unsigned i, j;
 
-    while (n > 3 && game_dir[n - 1] == '\\')
-        n--;
-    for (start = n; start > 0 && game_dir[start - 1] != '\\'; start--)
-        ;
-    for (i = start; i < n && o < 32 && o + 1 < size; i++) {
-        char c = game_dir[i];
+    for (i = 0; i < sizeof names / sizeof names[0]; i++) {
+        for (j = 0; j < len && names[i][j] != '\0' && lower(s[j]) == names[i][j]; j++)
+            ;
+        if (j == len && names[i][j] == '\0')
+            return 1;
+    }
+    return 0;
+}
+
+/* Copies the safe characters of s[from..to) to out[o..], at most 'room' of them. */
+static unsigned safe_copy(const char *s, unsigned from, unsigned to, char *out, unsigned o, unsigned room)
+{
+    unsigned i;
+
+    for (i = from; i < to && room > 0; i++, room--) {
+        char c = s[i];
 
         if (!((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') ||
               c == '-' || c == '_' || c == '.'))
             c = '_';
         out[o++] = c;
     }
+    return o;
+}
+
+/* The game's folder name, made safe to be a folder name of ours: letters, digits,
+ * '.', '-' and '_' only, no leading or trailing dot, at most 32 characters. A
+ * name like "System" is preceded by the folder above it. */
+void inst_game_name(const char *game_dir, char *out, unsigned size)
+{
+    unsigned n = vo_strlen(game_dir), start, pstart, o = 0, i;
+
+    while (n > 3 && game_dir[n - 1] == '\\')
+        n--;
+    for (start = n; start > 0 && game_dir[start - 1] != '\\'; start--)
+        ;
+    if (size < 34) {
+        out[0] = '\0';
+        return;
+    }
+    if (generic_name(game_dir + start, n - start) && start > 3) {
+        for (pstart = start - 1; pstart > 0 && game_dir[pstart - 1] != '\\'; pstart--)
+            ;
+        o = safe_copy(game_dir, pstart, start - 1, out, 0, 20);
+        out[o++] = '_';
+    }
+    o = safe_copy(game_dir, start, n, out, o, 32 - o);
     out[o] = '\0';
     while (o > 0 && out[o - 1] == '.')
         out[--o] = '\0';

@@ -142,6 +142,19 @@ if [ "$status" -ne 0 ]; then
     echo "error: voodoo-osd.exe /selftest failed (exit status $status)" >&2
     exit 1
 fi
+# The window, driven with the messages a mouse would send: the buttons and the profile list.
+gui="$tool/gui"
+mkdir -p "$gui/games/Test Game"
+cp build/6r/voodoo-osd.exe glideovl.ini "$gui/"
+printf '[overlay]\r\ncorner=bl\r\n' > "$gui/games/Test Game/glideovl.ini"
+printf '[installed]\r\ncount=1\r\ndir1=%s\r\n' "$(winepath -w "$gui/games/Test Game")" > "$gui/voodoo-osd.ini"
+status=0
+(cd "$gui" && timeout 60 wine voodoo-osd.exe /guitest) || status=$?
+cat "$gui/selftest.txt" 2>/dev/null || true
+if [ "$status" -ne 0 ]; then
+    echo "error: voodoo-osd.exe /guitest failed (exit status $status)" >&2
+    exit 1
+fi
 # The window opens and stays open on each tab (the person closes it, not a crash).
 for page in 0 1 2 3; do
     status=0
