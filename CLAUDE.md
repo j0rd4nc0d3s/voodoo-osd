@@ -4,7 +4,7 @@ Project rules for AI-assisted sessions. They apply equally to human contributors
 
 ## Project
 
-`voodoo-osd` is an on-screen stats overlay (FPS, 1% and 0.1% lows, memory, card; benchmark recording) for 3dfx Glide 2.x and 3.x games on Windows 9x/ME (all 3dfx families). It ships as drop-in `glide2x.dll` and `glide3x.dll` proxies plus `glideovl.ini`. Written in C, built with Open Watcom 2.0. Repo: `j0rd4nc0d3s/voodoo-osd`. Status: work in progress.
+`voodoo-osd` is an on-screen stats overlay (FPS, 1% and 0.1% lows, memory, card; benchmark recording) for 3dfx Glide 2.x and 3.x games on Windows 9x/ME (all 3dfx families). It ships as drop-in `glide2x.dll` and `glide3x.dll` proxies plus `glideovl.ini`. Written in C, built with Open Watcom 2.0. Repo: `j0rd4nc0d3s/voodoo-osd`. Status: 1.0.
 
 ## Architecture
 

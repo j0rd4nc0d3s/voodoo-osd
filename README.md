@@ -12,7 +12,7 @@
   <a href="LICENSE"><img alt="License: MIT" src="https://img.shields.io/github/license/j0rd4nc0d3s/voodoo-osd"></a>
   <img alt="Platform: Windows 9x / ME" src="https://img.shields.io/badge/platform-Windows%209x%20%2F%20ME-0078d4">
   <img alt="3dfx cards, Glide 2.x and 3.x" src="https://img.shields.io/badge/3dfx-Glide%202.x%20%2F%203.x-e2231a">
-  <img alt="Status: work in progress" src="https://img.shields.io/badge/status-work%20in%20progress-orange">
+  <img alt="Version 1.0" src="https://img.shields.io/badge/version-1.0-brightgreen">
 </p>
 
 <p align="center">
@@ -29,7 +29,7 @@
   <img alt="Signed build provenance and immutable releases" src="https://img.shields.io/badge/releases-attested%20%2B%20immutable-2ea44f">
 </p>
 
-> **Status: work in progress.** The latest version is on the [Releases page](https://github.com/j0rd4nc0d3s/voodoo-osd/releases). Real hardware testing covers Windows 98 SE with a Voodoo2 12 MB SLI pair and `glide2x.dll`; see [Compatibility](#compatibility). `glide3x.dll` and the other card families have only been tested against a fake Glide; see [Supported cards](#supported-cards). The configuration tool has only been run under Wine and automated tests so far. Results with other games and cards are welcome.
+> **Status: 1.0.** The latest version is on the [Releases page](https://github.com/j0rd4nc0d3s/voodoo-osd/releases). Real hardware testing covers Windows 98 SE with a Voodoo2 12 MB SLI pair and `glide2x.dll`, with six games; see [Compatibility](#compatibility). The configuration tool has been used on Windows 98 SE with those games, and it opens on Windows 11; Windows 95, ME, 2000 and XP are not tested. `glide3x.dll` and the other card families have only been tested against a fake Glide; see [Supported cards](#supported-cards). Results with other games and cards are welcome.
 
 *(Resumen en español al final.)*
 
@@ -126,7 +126,7 @@ With the tool: *Install* tab, *Uninstall* (it asks before deleting `glideovl.ini
   <i>The Overlay and Capture tabs (running under Wine; the window is about 600x430 pixels and has the classic Windows look).</i>
 </p>
 
-`voodoo-osd.exe` is a normal program: copy it next to the DLLs, open it, change things, close it. **Nothing stays running**, and the proxies still read only `glideovl.ini`. It needs no installer, no other files and no network; it is written for Windows 95, 98, ME, 2000 and XP (only the Win32 ANSI functions of Windows 95; **so far it has only been run under Wine and automated tests, not on real Windows**) and fits a 640x480 screen; everything can be done with the keyboard.
+`voodoo-osd.exe` is a normal program: copy it next to the DLLs, open it, change things, close it. **Nothing stays running**, and the proxies still read only `glideovl.ini`. It needs no installer, no other files and no network; it is written for Windows 95, 98, ME, 2000 and XP (only the Win32 ANSI functions of Windows 95; **tested on Windows 98 SE, where it was used to set up the games in the [compatibility table](#compatibility), and it opens on Windows 11; the other versions are not tested**) and fits a 640x480 screen; everything can be done with the keyboard.
 
 - **Profile** (top): one entry per game, as in dgVoodoo, plus the *Template* (the `glideovl.ini` next to the tool, used for new games). Each entry shows the game, which of our DLLs are installed in its folder, and the folder; choosing it loads **that game's own `glideovl.ini`**. A game joins the list when you install it with the tool, or with *Add game...* (pick its `glideovl.ini`, for games you installed by hand). The tool remembers the game you were editing; the list is kept in `voodoo-osd.ini` next to the tool, so you can keep it in one folder (for example `C:\Soft\voodoo-osd`) and manage all your games from there. Only a file named `glideovl.ini` can be edited.
 - **Overlay:** enabled, start visible, renderer, size, corner, margin, colors, background, the show/hide and A/B keys and the lines to show, with a **live preview** drawn by the same code that draws the overlay in the game, with realistic sample numbers, at 640x480, 800x600, 1024x768...
@@ -377,6 +377,7 @@ A proxy DLL that is loaded by a game and forwards calls to another DLL is, by de
 | Need for Speed III: Hot Pursuit | 2× Voodoo2 12 MB, SLI | Windows 98 | ✅ Works | Tested at 800×600 and 1024×768, 60 Hz |
 | Quake II (Glide renderer) | 2× Voodoo2 12 MB, SLI | Windows 98 | ✅ Works | Tested at 800×600 and 1024×768, 75 Hz |
 | Unreal Gold (Glide renderer) | 2× Voodoo2 12 MB, SLI | Windows 98 | ✅ Works | Tested at 800×600 and 1024×768, 75 Hz |
+| Croc: Legend of the Gobbos | 2× Voodoo2 12 MB, SLI | Windows 98 | ✅ Works | Tested at 800×600, 60 Hz |
 
 Report results with the *Game compatibility* issue form.
 
@@ -398,9 +399,9 @@ The DLL lives inside the process of a game, so it is written defensively (bounde
 
 ## Resumen en español
 
-`voodoo-osd` son dos DLL proxy (`glide2x.dll` y `glide3x.dll`) para Windows 9x/ME que muestran un overlay con FPS, 1 % y 0,1 % low, memoria de texturas y de framebuffer, versión de Glide y tarjeta (de Voodoo a Voodoo5, memoria, SLI o número de chips), y opcionalmente tiempo de frame, resolución y RAM, en juegos con Glide 2.x o 3.x. Solo la Voodoo2 SLI con Glide 2.x está probada en hardware real. También graba benchmarks y guarda capturas. **Estado: en desarrollo; la última versión está en la [página de Releases](https://github.com/j0rd4nc0d3s/voodoo-osd/releases).**
+`voodoo-osd` son dos DLL proxy (`glide2x.dll` y `glide3x.dll`) para Windows 9x/ME que muestran un overlay con FPS, 1 % y 0,1 % low, memoria de texturas y de framebuffer, versión de Glide y tarjeta (de Voodoo a Voodoo5, memoria, SLI o número de chips), y opcionalmente tiempo de frame, resolución y RAM, en juegos con Glide 2.x o 3.x. Solo la Voodoo2 SLI con Glide 2.x está probada en hardware real. También graba benchmarks y guarda capturas. **Estado: 1.0; la última versión está en la [página de Releases](https://github.com/j0rd4nc0d3s/voodoo-osd/releases).**
 
-- **Herramienta de configuración:** `voodoo-osd.exe` (en el mismo zip) se abre, se configura y se cierra; no queda nada residente. Tiene un desplegable de perfiles, uno por juego (como dgVoodoo), que muestra qué DLL tiene instalada cada uno y carga el `glideovl.ini` propio de ese juego; la lista se guarda en `voodoo-osd.ini` junto a la herramienta. Instala los proxies en la carpeta de un juego (lee el `.exe` para saber si usa `glide2x.dll` o `glide3x.dll`, y muestra qué hará con cada fichero antes de pulsar *Install*), edita `glideovl.ini` con una vista previa del overlay y guarda benchmarks y capturas en carpetas por juego dentro de su propia carpeta. Nunca sobrescribe ni borra un fichero que no sea suyo (comprueba el recurso de versión de las DLL) y nunca toca `C:\WINDOWS\SYSTEM`. Está escrita para Windows 95/98/ME/2000/XP (solo API Win32 ANSI de Windows 95; por ahora solo probada con Wine y pruebas automáticas, no en Windows real) y no usa red.
+- **Herramienta de configuración:** `voodoo-osd.exe` (en el mismo zip) se abre, se configura y se cierra; no queda nada residente. Tiene un desplegable de perfiles, uno por juego (como dgVoodoo), que muestra qué DLL tiene instalada cada uno y carga el `glideovl.ini` propio de ese juego; la lista se guarda en `voodoo-osd.ini` junto a la herramienta. Instala los proxies en la carpeta de un juego (lee el `.exe` para saber si usa `glide2x.dll` o `glide3x.dll`, y muestra qué hará con cada fichero antes de pulsar *Install*), edita `glideovl.ini` con una vista previa del overlay y guarda benchmarks y capturas en carpetas por juego dentro de su propia carpeta. Nunca sobrescribe ni borra un fichero que no sea suyo (comprueba el recurso de versión de las DLL) y nunca toca `C:\WINDOWS\SYSTEM`. Está escrita para Windows 95/98/ME/2000/XP (solo API Win32 ANSI de Windows 95; probada en Windows 98 SE, donde se usó para preparar los juegos de la tabla de compatibilidad, y abre en Windows 11; el resto de versiones no están probadas) y no usa red.
 - **Instalación:** con la herramienta (pestaña *Install*: elige el `.exe` del juego y pulsa *Install*), o a mano: copia `glideovl.ini` y la DLL que use el juego (`glide2x.dll` o `glide3x.dll`; si no lo sabes, las dos) a la carpeta del juego, junto al `.exe`. **Nunca** sustituyas las DLL de `C:\WINDOWS\SYSTEM`. Si el juego ya trae su propia `glide2x.dll`, la herramienta se detiene y te lo dice: apártala a mano antes.
 - **Uso:** **Alt + R** muestra u oculta el overlay, **Alt + F11** graba un benchmark, **Alt + F1** guarda una captura (con la corrección de gamma de la tarjeta) y **Shift + 1** compara con y sin dibujarlo (el coste queda en `glideovl.log`). Todo se configura con la herramienta o en `glideovl.ini` (qué líneas, tamaño, esquina, color y fondo del texto, el método de dibujado, la tecla, o `enabled=0` para desactivarlo).
 - **Carpetas de salida:** `[output] benchmarks_dir` y `screenshots_dir` (por defecto, dentro de `voodoo-osd\` junto a la DLL; si instalas con la herramienta, `Benchmarks\<juego>` y `Screenshots\<juego>` junto a `voodoo-osd.exe`, así no hay carpetas sueltas por todos los juegos). Rutas completas en un disco local; si no son válidas se usan las de por defecto y `glideovl.log` dice por qué.

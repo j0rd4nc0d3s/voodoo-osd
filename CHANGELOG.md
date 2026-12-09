@@ -7,15 +7,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.0.0] - 2026-12-09
+
+The first stable release: the proxies of 0.3.0 plus `voodoo-osd.exe`, a configuration tool that installs them in a game folder and edits `glideovl.ini`, with game profiles, a live preview and the same validation as the DLLs. Tested on real hardware only on Windows 98 SE with a Voodoo2 SLI pair and `glide2x.dll`, with Driver, Need for Speed II SE and III, Quake II, Unreal Gold and Croc; `glide3x.dll`, the other cards and the other Windows versions only against a fake Glide or not at all.
+
 ### Added
 
-- **`voodoo-osd.exe`, a configuration tool** (in the release zip). A classic Win32 window, no installer, nothing stays running; written for Windows 95 to XP (so far run only under Wine and automated tests); fits 640x480; usable with the keyboard.
+- **`voodoo-osd.exe`, a configuration tool** (in the release zip). A classic Win32 window, no installer, nothing stays running; used on Windows 98 SE with the six games of the compatibility table and opened on Windows 11; written for Windows 95 to XP but those are not tested; fits 640x480; usable with the keyboard.
   - *Overlay* tab: every overlay option, the lines to show and the two hotkeys, with a live preview drawn by the same code as the game (same lines, same rectangles, the card's gamma).
   - *Capture* tab: benchmark recording, statistics, screenshots (gamma automatic or fixed, with a before/after sample) and the output folders, checked with the proxy's own rules; it warns when two keys clash.
   - *Install* tab: reads the game's `.exe` to see which Glide DLL it uses; shows what Install will do to each file before you press it; installs and uninstalls; keeps a list of the games installed in; shows the 3dfx cards of the system; advanced settings and buttons to open the log and output folders. It never overwrites or deletes a DLL that is not voodoo-osd (checked by the version resource), never touches the Windows folders and never overwrites a `glideovl.ini`.
   - Saving writes only the changed keys with `WritePrivateProfileStringA` (comments and unknown keys stay), makes a `.bak` first and checks that the file reads back as set. Installing a game writes `benchmarks_dir` / `screenshots_dir` pointing to `Benchmarks\<game>` and `Screenshots\<game>` under the tool's folder.
 - Game profiles in the tool: a list at the top with one entry per game (which of our DLLs it has, and its folder) plus the template; choosing one edits that game's own `glideovl.ini`. *Add game...* adds a game installed by hand. The game edited last is remembered in `voodoo-osd.ini`.
 - The tool's icon is the 3dfx logo, and the overlay preview is painted over a sample game picture and shows the overlay at a readable size by default (`tools/make-assets.py` makes both from `img/`).
+- Croc: Legend of the Gobbos tested at 800x600, 60 Hz (Windows 98, Voodoo2 SLI), and real screenshots of Unreal Gold, Quake II and Croc in the README.
 - `tools/check-ini.sh`: `glideovl.ini` and the README option table are checked against the option table of the code in CI.
 - A version resource in `glide2x.dll` and `glide3x.dll` (product `voodoo-osd`, the release version and a description): it shows in the Windows file properties and lets the configuration tool tell our DLLs from the real ones before it replaces or deletes anything.
 
@@ -86,7 +91,8 @@ First release: a Glide 2.x proxy with an on-screen overlay for Voodoo / Voodoo2 
 - Host-side unit tests of the overlay logic (`make test`).
 - Repository scaffolding: community files, CI, CodeQL, OpenSSF Scorecard, workflow linting and a verifiable release workflow.
 
-[Unreleased]: https://github.com/j0rd4nc0d3s/voodoo-osd/compare/v0.3.0...HEAD
+[Unreleased]: https://github.com/j0rd4nc0d3s/voodoo-osd/compare/v1.0.0...HEAD
+[1.0.0]: https://github.com/j0rd4nc0d3s/voodoo-osd/compare/v0.3.0...v1.0.0
 [0.3.0]: https://github.com/j0rd4nc0d3s/voodoo-osd/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/j0rd4nc0d3s/voodoo-osd/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/j0rd4nc0d3s/voodoo-osd/releases/tag/v0.1.0
