@@ -342,6 +342,28 @@ static void test_preview(void)
     write_panel("preview-tr-shadow-1to1.bmp", panel);
 }
 
+/* Opens <folder>\\selftest.txt for the self-tests (also used by the window test). */
+int st_open(const char *folder)
+{
+    char logp[MAX_PATH];
+
+    if (!vo_path_is_safe_absolute(folder) || vo_strlen(folder) > 150)
+        return 0;
+    vo_strlcpy(st_dir, sizeof st_dir, folder);
+    (void)CreateDirectoryA(st_dir, NULL);
+    st_path_of(logp, sizeof logp, "selftest.txt");
+    g_log = CreateFileA(logp, GENERIC_WRITE, 0, NULL, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, NULL);
+    return g_log != INVALID_HANDLE_VALUE;
+}
+
+void st_close(void)
+{
+    st_say(st_fail == 0 ? "all passed" : "FAILED", "");
+    if (g_log != INVALID_HANDLE_VALUE)
+        (void)CloseHandle(g_log);
+    g_log = INVALID_HANDLE_VALUE;
+}
+
 int app_selftest(const char *folder)
 {
     char logp[MAX_PATH], made[MAX_PATH];

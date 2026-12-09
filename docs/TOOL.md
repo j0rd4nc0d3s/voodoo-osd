@@ -15,6 +15,10 @@ The tool does not have its own idea of what an option is or what the overlay loo
 | `src/output.c` (`vo_out_check`), `src/path.c` | validation of folders and paths |
 | `src/pci.c` | card detection (Install tab, later) |
 
+## Profiles
+
+The top of the window is a list: the *Template* (the `glideovl.ini` next to the tool) and one entry per game of the list in `voodoo-osd.ini` (`known.c`), shown as `Game [glide2x glide3x] - folder`; the DLLs shown are the ones that pass the version-resource check (`app_dll_kind`), a folder that is gone says so. Choosing an entry asks before discarding unsaved changes, checks the folder again (`inst_folder_ok`: a stored path is a hint, not a permission) and loads that game's `glideovl.ini`; if the game has none, the list goes back and the status says to use Install. *Add game...* picks a `glideovl.ini` (validated like any other) and adds its folder. The profile edited last is saved as `[tool] last` and opened at the next start; with no file to open the controls show the defaults.
+
 ## The Capture tab
 
 Benchmark recording (key, buffer frames, files kept), the seconds left out of the statistics, screenshots (key, format, gamma, overlay in the picture) and the two output folders.

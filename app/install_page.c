@@ -11,7 +11,6 @@ static char g_tool[MAX_PATH];           /* the folder of this program */
 static char g_exe[MAX_PATH];            /* the game's program, or "" */
 static char g_dir[MAX_PATH];            /* the game folder, or "" */
 static inst_plan g_plan;
-static known_t g_known;
 static HWND g_page;
 
 static const bind_t binds[] = {
@@ -263,6 +262,7 @@ static void do_install(HWND dlg)
         return;
     }
     (void)known_add(&g_known, g_dir);
+    known_set_last(&g_known, g_dir);
     if (!known_save(&g_known))
         message(dlg, "voodoo-osd.ini could not be written; the list of games is not kept.",
                 MB_OK | MB_ICONWARNING);
@@ -315,6 +315,7 @@ static void do_uninstall(HWND dlg)
         known_remove(&g_known, i);
         (void)known_save(&g_known);
         show_known(dlg);
+        (void)SendMessageA(GetParent(dlg), WM_APP_KNOWN, 0, 0);
     }
     make_plan(dlg);
 }
@@ -355,6 +356,7 @@ static void remove_known(HWND dlg)
     known_remove(&g_known, i);
     (void)known_save(&g_known);
     show_known(dlg);
+    (void)SendMessageA(GetParent(dlg), WM_APP_KNOWN, 0, 0);
 }
 
 /* ---- advanced ---- */
@@ -539,7 +541,6 @@ BOOL CALLBACK install_proc(HWND dlg, UINT msg, WPARAM wp, LPARAM lp)
         g_page = dlg;
         tool_folder();
         make_columns(GetDlgItem(dlg, IDC_FILES));
-        known_load(&g_known, g_tool);
         show_known(dlg);
         show_cards(dlg);
         CheckDlgButton(dlg, IDC_USE2, BST_CHECKED);

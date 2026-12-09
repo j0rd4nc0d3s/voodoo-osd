@@ -88,7 +88,7 @@ $(G3)/version.res: src/version.rc Makefile $(B)/version.stamp | $(G3)
 # ---- voodoo-osd.exe, the configuration tool (app/): shares some of src/ with the proxies ----
 GA := $(B)/app
 APP_SHARED := options lines card scene font gamma path str output log pci
-APP_OWN := main cfg bind page capture install_page about preview verinfo install known pe selftest selftest_inst
+APP_OWN := main cfg bind page capture install_page about preview verinfo install known pe selftest selftest_inst guitest
 OBJSA := $(APP_SHARED:%=$(GA)/%.obj) $(APP_OWN:%=$(GA)/%.obj)
 CFLAGSA := $(CFLAGS) -i=app -i=third_party/glide2x/sst1
 APP_HEADERS := app/app.h app/pe.h app/res/resource.h $(HEADERS)
