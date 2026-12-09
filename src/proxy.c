@@ -2,6 +2,7 @@
  * absolute path and forwards every export to it (see the generated
  * trampolines). VO_GLIDE3 selects the second one. */
 #include "vo.h"
+#include "vo_opts.h"
 
 #ifndef VO_VERSION
 #define VO_VERSION "dev"
@@ -12,9 +13,11 @@
 #ifdef VO_GLIDE3
 #define VO_API "glide3x"
 #define VO_REAL_KEY "real_dll3"
+#define VO_REAL_OPT VO_O_REAL_DLL3
 #else
 #define VO_API "glide2x"
 #define VO_REAL_KEY "real_dll"
+#define VO_REAL_OPT VO_O_REAL_DLL
 #endif
 #define VO_REAL_NAME "\\" VO_API ".dll"
 
@@ -85,8 +88,7 @@ static int resolve_real(const char *ini, char *out, unsigned size)
     char sysdir[MAX_PATH];
     DWORD n;
 
-    n = GetPrivateProfileStringA("general", VO_REAL_KEY, "", custom,
-                                 sizeof custom, ini);
+    n = vo_opt_text(ini, VO_REAL_OPT, custom, sizeof custom);
     if (n >= sizeof custom - 1) {
         vo_log("config: " VO_REAL_KEY " too long");
         return 0;
@@ -121,7 +123,7 @@ static BOOL attach(HINSTANCE self)
         !join(logp, sizeof logp, dir, VO_LOG_NAME))
         return FALSE;
 
-    if (GetPrivateProfileIntA("general", "log", 1, ini) != 0)
+    if (vo_opt_get(ini, VO_O_LOG) != 0)
         vo_log_open(logp);
     vo_log_s("voodoo-osd proxy starting, version ", VO_VERSION);
     vo_log("api: " VO_API);

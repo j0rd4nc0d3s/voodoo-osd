@@ -3,12 +3,8 @@
 #include "vo_bench.h"
 #include "vo_out.h"
 #include "vo_stats.h"
+#include "vo_opts.h"
 
-#define MIN_FRAMES 1000U
-#define MAX_FRAMES 500000U      /* 2 MB of buffer, a CSV of about 10 MB */
-#define DEF_FRAMES 100000U
-#define MAX_FILES 999U
-#define DEF_FILES 100U
 #define NOTICE_MS 3000UL
 #define LONGEST_US 600000000UL  /* a frame is cut here, so totals cannot wrap */
 
@@ -40,23 +36,12 @@ static struct {
 
 int vo_bench_init(const char *ini)
 {
-    UINT v;
     unsigned long i;
 
     b.state = IDLE;
     b.notice = NULL;
-    v = GetPrivateProfileIntA("benchmark", "max_files", DEF_FILES, ini);
-    if (v < 1 || v > MAX_FILES) {
-        vo_log("benchmark: max_files out of range (1..999), using 100");
-        v = DEF_FILES;
-    }
-    b.max_files = v;
-    v = GetPrivateProfileIntA("benchmark", "max_frames", DEF_FRAMES, ini);
-    if (v < MIN_FRAMES || v > MAX_FRAMES) {
-        vo_log("benchmark: max_frames out of range (1000..500000), using 100000");
-        v = DEF_FRAMES;
-    }
-    b.size = v;
+    b.max_files = (unsigned)vo_opt_get(ini, VO_O_BENCH_MAX_FILES);
+    b.size = (unsigned long)vo_opt_get(ini, VO_O_BENCH_MAX_FRAMES);
     /* called once per process: games may restart Glide, not the DLL */
     b.us = (unsigned long *)VirtualAlloc(NULL, b.size * sizeof *b.us,
                                          MEM_COMMIT | MEM_RESERVE, PAGE_READWRITE);

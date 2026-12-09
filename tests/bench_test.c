@@ -20,6 +20,9 @@ UINT GetPrivateProfileIntA(const char *s, const char *k, int d, const char *f)
     CHECK(!strcmp(s, "benchmark"));
     return !strcmp(k, "max_frames") ? ini_frames : ini_files;
 }
+/* options.c is linked in; the benchmark code asks only for numbers */
+DWORD GetPrivateProfileStringA(const char *s, const char *k, const char *d, char *o, DWORD n, const char *f)
+{ (void)s; (void)k; (void)f; snprintf(o, n, "%s", d); return (DWORD)strlen(o); }
 void *VirtualAlloc(void *a, size_t n, DWORD t, DWORD p)
 {
     static void *room;

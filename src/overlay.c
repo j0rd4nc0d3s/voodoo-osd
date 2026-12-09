@@ -10,12 +10,12 @@
 #include "vo_cpu.h"
 #include "vo_shot.h"
 #include "vo_image.h"
+#include "vo_opts.h"
 
 #define MAX_LINES 10           /* every line that exists, plus the indicator */
 #define LINE_CHARS VO_LINE_CHARS
 #define UPDATE_MS 500UL
 #define MAX_LOCK_FAILURES 3
-#define MAX_SKIP_S 600U
 
 enum { R_AUTO, R_GLIDE, R_LFB };
 
@@ -747,29 +747,6 @@ void vo_core_gamma(FxU32 red, FxU32 green, FxU32 blue)
 /* ---- configuration ---- */
 
 /* "R", "5", "F9" -> virtual-key code; 0 = none/invalid. */
-static int parse_key(const char *k)
-{
-    if (k[0] == '\0')
-        return 0;
-    if (k[1] == '\0') {
-        char c = k[0];
-
-        if (c >= 'a' && c <= 'z')
-            c = (char)(c - 'a' + 'A');
-        return ((c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9')) ? c : 0;
-    }
-    if ((k[0] == 'F' || k[0] == 'f') && k[1] >= '0' && k[1] <= '9') {
-        unsigned long n = 0;
-        int i;
-
-        for (i = 1; k[i] >= '0' && k[i] <= '9' && i < 4; i++)
-            n = n * 10UL + (unsigned long)(k[i] - '0');
-        if (k[i] == '\0' && n >= 1 && n <= 12)
-            return (int)(VK_F1 + n - 1);
-    }
-    return 0;
-}
-
 void vo_core_version(const char *path, unsigned *major, unsigned *minor)
 {
     static char buf[2048];
@@ -800,69 +777,14 @@ void vo_core_version(const char *path, unsigned *major, unsigned *minor)
     vo_log_s("overlay: real Glide version ", g.version);
 }
 
-/* [section] <key_name>/<alt_name> -> virtual keys; *vk = 0 disables the hotkey. */
-static void read_hotkey(const char *ini, const char *section, const char *key_name,
-                        const char *alt_name, const char *def, int def_alt,
-                        int *vk, int *alt_vk)
-{
-    char key[16];
-    DWORD n = GetPrivateProfileStringA(section, key_name, def, key, sizeof key, ini);
-
-    *vk = n < sizeof key - 1 ? parse_key(key) : 0;
-    *alt_vk = 0;
-    if (*vk != 0) {
-        UINT alt = GetPrivateProfileIntA(section, alt_name, def_alt, ini);
-
-        /* 1 = either Alt key, 2 = left Alt only (Windows 9x may not tell them apart) */
-        *alt_vk = alt == 1 ? VK_MENU : (alt == 2 ? VK_LMENU : 0);
-    } else if (key[0] != '\0' && !(key[0] == 'N' || key[0] == 'n')) {
-        vo_log_s("overlay: invalid key, hotkey disabled: ", key_name);
-    }
-}
-
-/* [overlay] <key> = one of 'names'; returns its index, 0 (the default) if invalid. */
-static int read_choice(const char *ini, const char *key, const char *const *names, int count)
-{
-    char t[16];
-    DWORD n = GetPrivateProfileStringA("overlay", key, names[0], t, sizeof t, ini);
-    int i;
-
-    for (i = 0; n < sizeof t - 1 && i < count; i++) {
-        if (n == vo_strlen(names[i]) && vo_ends_with_nocase(t, names[i]))  /* same length: equal */
-            return i;
-    }
-    vo_log_s("overlay: invalid value, using the default for ", key);
-    return 0;
-}
-
 static void read_style(const char *ini)
 {
-    static const char *const corners[] = { "tl", "tr", "bl", "br" };    /* VO_TOP_LEFT.. */
-    static const char *const colors[] = {
-        "white", "green", "yellow", "cyan", "orange", "magenta"
-    };
-    static const FxU32 rgb[] = {
-        0xFFFFFFUL, 0x00FF00UL, 0xFFFF00UL, 0x00FFFFUL, 0xFF8000UL, 0xFF00FFUL
-    };
-    /* "3dfx" is the orange of the logo; gamma brightens it on screen */
-    static const char *const key_colors[] = {
-        "3dfx", "white", "green", "yellow", "cyan", "orange", "magenta"
-    };
-    static const FxU32 key_rgb[] = {
-        0xFF7800UL, 0xFFFFFFUL, 0x00FF00UL, 0xFFFF00UL, 0x00FFFFUL, 0xFF8000UL, 0xFF00FFUL
-    };
-    UINT v;
-
-    v = GetPrivateProfileIntA("overlay", "size", 0, ini);
-    g.style.size = (v >= 100 && v <= 400) ? (int)v : 0; /* out of range: automatic */
-    g.style.corner = read_choice(ini, "corner", corners, 4);
-    v = GetPrivateProfileIntA("overlay", "margin", 2, ini);
-    g.style.margin = v <= 64 ? (int)v : 2;
-    if (v > 64)
-        vo_log("overlay: margin out of range (0..64), using 2");
-    g.style.rgb = rgb[read_choice(ini, "color", colors, 6)];
-    g.style.key_rgb = key_rgb[read_choice(ini, "label_color", key_colors, 7)];
-    g.style.background = GetPrivateProfileIntA("overlay", "background", 1, ini) != 0;
+    g.style.size = (int)vo_opt_get(ini, VO_O_SIZE);    /* out of range: automatic */
+    g.style.corner = (int)vo_opt_get(ini, VO_O_CORNER);     /* VO_TOP_LEFT.. */
+    g.style.margin = (int)vo_opt_get(ini, VO_O_MARGIN);
+    g.style.rgb = vo_opt_color_rgb((int)vo_opt_get(ini, VO_O_COLOR));
+    g.style.key_rgb = vo_opt_label_rgb((int)vo_opt_get(ini, VO_O_LABEL_COLOR));
+    g.style.background = vo_opt_get(ini, VO_O_BACKGROUND) != 0;
 }
 
 /* The renderer that will be used, or R_AUTO when none works. */
@@ -878,32 +800,32 @@ static int init_renderer(int wanted)
 
 int vo_core_config(const char *ini)
 {
-    if (GetPrivateProfileIntA("overlay", "enabled", 1, ini) == 0) {
+    if (vo_opt_get(ini, VO_O_ENABLED) == 0) {
         vo_log("overlay: disabled in INI (pure pass-through)");
         return 0;
     }
     read_style(ini);
-    g.show_fps = GetPrivateProfileIntA("overlay", "fps", 1, ini) != 0;
-    g.show_frame = GetPrivateProfileIntA("overlay", "frametime", 0, ini) != 0;
-    g.show_info = GetPrivateProfileIntA("overlay", "info", 1, ini) != 0;
-    g.show_res = GetPrivateProfileIntA("overlay", "resolution", 0, ini) != 0;
-    g.show_mem = GetPrivateProfileIntA("overlay", "memory", 1, ini) != 0;
-    g.show_ram = GetPrivateProfileIntA("overlay", "ram", 0, ini) != 0;
-    g.visible = GetPrivateProfileIntA("overlay", "start_visible", 1, ini) != 0;
+    g.show_fps = vo_opt_get(ini, VO_O_FPS) != 0;
+    g.show_frame = vo_opt_get(ini, VO_O_FRAMETIME) != 0;
+    g.show_info = vo_opt_get(ini, VO_O_INFO) != 0;
+    g.show_res = vo_opt_get(ini, VO_O_RESOLUTION) != 0;
+    g.show_mem = vo_opt_get(ini, VO_O_MEMORY) != 0;
+    g.show_ram = vo_opt_get(ini, VO_O_RAM) != 0;
+    g.visible = vo_opt_get(ini, VO_O_START_VISIBLE) != 0;
 
-    read_hotkey(ini, "overlay", "hotkey_key", "hotkey_alt", "R", 1, &g.hot_vk, &g.hot_alt_vk);
-    read_hotkey(ini, "overlay", "ab_key", "ab_alt", "1", 0, &g.ab_vk, &g.ab_alt_vk);
-    g.ab_shift = GetPrivateProfileIntA("overlay", "ab_shift", 1, ini) != 0;
+    vo_opt_hotkey(ini, VO_O_HOTKEY_KEY, VO_O_HOTKEY_ALT, &g.hot_vk, &g.hot_alt_vk);
+    vo_opt_hotkey(ini, VO_O_AB_KEY, VO_O_AB_ALT, &g.ab_vk, &g.ab_alt_vk);
+    g.ab_shift = vo_opt_get(ini, VO_O_AB_SHIFT) != 0;
     if (g.ab_vk != 0 && g.ab_vk == g.hot_vk && g.ab_alt_vk == g.hot_alt_vk && !g.ab_shift) {
         vo_log("overlay: ab_key is the same as hotkey_key, A/B disabled");
         g.ab_vk = 0;
     }
-    read_hotkey(ini, "benchmark", "key", "alt", "F11", 1, &g.bench_vk, &g.bench_alt_vk);
+    vo_opt_hotkey(ini, VO_O_BENCH_KEY, VO_O_BENCH_ALT, &g.bench_vk, &g.bench_alt_vk);
     if (g.bench_vk != 0 && g.bench_vk == g.hot_vk && g.bench_alt_vk == g.hot_alt_vk) {
         vo_log("benchmark: its key is the same as hotkey_key, recording disabled");
         g.bench_vk = 0;
     }
-    read_hotkey(ini, "screenshot", "key", "alt", "F1", 1, &g.shot_vk, &g.shot_alt_vk);
+    vo_opt_hotkey(ini, VO_O_SHOT_KEY, VO_O_SHOT_ALT, &g.shot_vk, &g.shot_alt_vk);
     if (g.shot_vk != 0 && ((g.shot_vk == g.hot_vk && g.shot_alt_vk == g.hot_alt_vk) ||
                            (g.shot_vk == g.bench_vk && g.shot_alt_vk == g.bench_alt_vk))) {
         vo_log("screenshot: its key is already in use, screenshots disabled");
@@ -911,16 +833,8 @@ int vo_core_config(const char *ini)
     }
     g.ab_last = AB_OFF;
     g.ab_seg_mode = AB_OFF;
-    g.show_stats = GetPrivateProfileIntA("stats", "show", 1, ini) != 0;
-    {
-        UINT skip = GetPrivateProfileIntA("stats", "skip_seconds", 20, ini);
-
-        if (skip > MAX_SKIP_S) {
-            vo_log("stats: skip_seconds out of range (0..600), using 20");
-            skip = 20;
-        }
-        g.skip_ms = skip * 1000UL;
-    }
+    g.show_stats = vo_opt_get(ini, VO_O_STATS_SHOW) != 0;
+    g.skip_ms = (unsigned long)vo_opt_get(ini, VO_O_SKIP_SECONDS) * 1000UL;
     g.hires = vo_clock_init();
     if (!g.hires) {
         vo_log("overlay: no high-resolution timer; worst frame and A/B disabled");
@@ -933,9 +847,7 @@ int vo_core_config(const char *ini)
 
 int vo_core_renderer(const char *ini)
 {
-    static const char *const renderers[] = { "auto", "glide", "lfb" };  /* R_AUTO.. */
-
-    g.renderer = init_renderer(read_choice(ini, "renderer", renderers, 3));
+    g.renderer = init_renderer((int)vo_opt_get(ini, VO_O_RENDERER));    /* R_AUTO.. */
     if (g.renderer == R_AUTO) {
         vo_log("overlay: no usable renderer; pass-through only");
         return 0;
