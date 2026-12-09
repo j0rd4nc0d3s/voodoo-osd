@@ -222,6 +222,23 @@ unsigned long vo_opt_gamma(const char *ini)
     return 0;
 }
 
+unsigned vo_opt_conflicts(const vo_keys *k)
+{
+    unsigned bits = 0;
+    int bench_vk = k->bench_vk;
+
+    if (k->ab_vk != 0 && k->ab_vk == k->hot_vk && k->ab_alt == k->hot_alt && !k->ab_shift)
+        bits |= VO_CONFLICT_AB;
+    if (bench_vk != 0 && bench_vk == k->hot_vk && k->bench_alt == k->hot_alt) {
+        bits |= VO_CONFLICT_BENCH;
+        bench_vk = 0;           /* a disabled key no longer blocks the next one */
+    }
+    if (k->shot_vk != 0 && ((k->shot_vk == k->hot_vk && k->shot_alt == k->hot_alt) ||
+                            (k->shot_vk == bench_vk && k->shot_alt == k->bench_alt)))
+        bits |= VO_CONFLICT_SHOT;
+    return bits;
+}
+
 unsigned long vo_opt_color_rgb(int index)
 {
     return index >= 0 && index < 6 ? rgb_color[index] : rgb_color[0];

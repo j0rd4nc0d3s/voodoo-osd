@@ -1,6 +1,7 @@
 /* Identifiers shared by the code and the resources (voodoo-osd.rc). */
 #define IDD_MAIN        100
 #define IDD_OVERLAY     101
+#define IDD_CAPTURE     102
 
 #define IDC_INI_PATH    200
 #define IDC_BROWSE      201
@@ -37,6 +38,30 @@
 #define IDC_ZOOM_FIT    324
 #define IDC_ZOOM_REAL   325
 
+#define IDC_BENCH_ALT   400
+#define IDC_BENCH_KEY   401
+#define IDC_BENCH_FRAMES 402
+#define IDC_BENCH_FILES 403
+#define IDC_BENCH_FILES_SPIN 404
+#define IDC_SKIP        405
+#define IDC_SKIP_SPIN   406
+#define IDC_SHOT_ALT    407
+#define IDC_SHOT_KEY    408
+#define IDC_SHOT_FORMAT 409
+#define IDC_GAMMA_AUTO  410
+#define IDC_GAMMA_FIXED 411
+#define IDC_GAMMA_SLIDER 412
+#define IDC_GAMMA_VALUE 413
+#define IDC_GAMMA_SAMPLE 414
+#define IDC_SHOT_OVERLAY 415
+#define IDC_BENCH_DIR   416
+#define IDC_BENCH_BROWSE 417
+#define IDC_BENCH_DEFAULT 418
+#define IDC_SHOT_DIR    419
+#define IDC_SHOT_BROWSE 420
+#define IDC_SHOT_DEFAULT 421
+#define IDC_CAP_WARN    422
+
 /* STRINGTABLE */
 #define IDS_TITLE       1
 #define IDS_TAB_OVERLAY 2
@@ -58,9 +83,17 @@
 #define IDS_ALT_LEFT    22
 #define IDS_KEY_NONE    23
 #define IDS_AUTO        24
+#define IDS_TAB_CAPTURE 16
+#define IDS_BROWSE_FOLDER 17
+#define IDS_FOLDER_REFUSED 18
+#define IDS_CONFLICT_AB 30
+#define IDS_CONFLICT_BENCH 31
+#define IDS_CONFLICT_SHOT 32
+#define IDS_FOLDER_HINT 33
 
 /* options with names to show: IDS_xxx + index of the name */
 #define IDS_RENDERER    100
 #define IDS_CORNER      110
 #define IDS_COLOR       120
 #define IDS_LABEL       130
+#define IDS_FORMAT      140

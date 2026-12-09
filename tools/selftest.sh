@@ -138,6 +138,15 @@ if [ "$status" -ne 0 ]; then
     echo "error: voodoo-osd.exe /selftest failed (exit status $status)" >&2
     exit 1
 fi
+# The window opens and stays open on each tab (the person closes it, not a crash).
+for page in 0 1; do
+    status=0
+    timeout 5 wine build/6r/voodoo-osd.exe /tab "$page" || status=$?
+    if [ "$status" -ne 124 ]; then
+        echo "error: voodoo-osd.exe /tab $page ended by itself (exit status $status)" >&2
+        exit 1
+    fi
+done
 # The preview must not change by accident: compare the pictures by checksum.
 (cd "$tool" && sha256sum preview-*.bmp) > "$tool/preview.sha256"
 if [ "$update" -eq 1 ]; then

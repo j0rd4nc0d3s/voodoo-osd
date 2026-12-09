@@ -704,20 +704,34 @@ int vo_core_config(const char *ini)
     vo_opt_hotkey(ini, VO_O_HOTKEY_KEY, VO_O_HOTKEY_ALT, &g.hot_vk, &g.hot_alt_vk);
     vo_opt_hotkey(ini, VO_O_AB_KEY, VO_O_AB_ALT, &g.ab_vk, &g.ab_alt_vk);
     g.ab_shift = vo_opt_get(ini, VO_O_AB_SHIFT) != 0;
-    if (g.ab_vk != 0 && g.ab_vk == g.hot_vk && g.ab_alt_vk == g.hot_alt_vk && !g.ab_shift) {
-        vo_log("overlay: ab_key is the same as hotkey_key, A/B disabled");
-        g.ab_vk = 0;
-    }
     vo_opt_hotkey(ini, VO_O_BENCH_KEY, VO_O_BENCH_ALT, &g.bench_vk, &g.bench_alt_vk);
-    if (g.bench_vk != 0 && g.bench_vk == g.hot_vk && g.bench_alt_vk == g.hot_alt_vk) {
-        vo_log("benchmark: its key is the same as hotkey_key, recording disabled");
-        g.bench_vk = 0;
-    }
     vo_opt_hotkey(ini, VO_O_SHOT_KEY, VO_O_SHOT_ALT, &g.shot_vk, &g.shot_alt_vk);
-    if (g.shot_vk != 0 && ((g.shot_vk == g.hot_vk && g.shot_alt_vk == g.hot_alt_vk) ||
-                           (g.shot_vk == g.bench_vk && g.shot_alt_vk == g.bench_alt_vk))) {
-        vo_log("screenshot: its key is already in use, screenshots disabled");
-        g.shot_vk = 0;
+    {
+        vo_keys k;
+        unsigned clash;
+
+        k.hot_vk = g.hot_vk;
+        k.hot_alt = g.hot_alt_vk;
+        k.ab_vk = g.ab_vk;
+        k.ab_alt = g.ab_alt_vk;
+        k.ab_shift = g.ab_shift;
+        k.bench_vk = g.bench_vk;
+        k.bench_alt = g.bench_alt_vk;
+        k.shot_vk = g.shot_vk;
+        k.shot_alt = g.shot_alt_vk;
+        clash = vo_opt_conflicts(&k);
+        if (clash & VO_CONFLICT_AB) {
+            vo_log("overlay: ab_key is the same as hotkey_key, A/B disabled");
+            g.ab_vk = 0;
+        }
+        if (clash & VO_CONFLICT_BENCH) {
+            vo_log("benchmark: its key is the same as hotkey_key, recording disabled");
+            g.bench_vk = 0;
+        }
+        if (clash & VO_CONFLICT_SHOT) {
+            vo_log("screenshot: its key is already in use, screenshots disabled");
+            g.shot_vk = 0;
+        }
     }
     g.ab_last = AB_OFF;
     g.ab_seg_mode = AB_OFF;

@@ -4,6 +4,9 @@
 #include <winver.h>
 #include "resource.h"
 
+#ifndef TBS_NOTICKS
+#define TBS_NOTICKS 0x0010
+#endif
 #ifndef UDS_SETBUDDYINT
 #define UDS_SETBUDDYINT 0x0002
 #define UDS_ALIGNRIGHT  0x0004
@@ -71,6 +74,54 @@ BEGIN
     AUTOCHECKBOX "1% and 0.1% lows", IDC_L_STATS, 178, 170, 100, 10
 END
 
+IDD_CAPTURE DIALOG 0, 0, 372, 182
+STYLE DS_3DLOOK | DS_CONTROL | DS_SETFONT | WS_CHILD
+FONT 8, "MS Sans Serif"
+BEGIN
+    GROUPBOX "Benchmark recording", -1, 6, 2, 174, 64
+    LTEXT "&Key:", -1, 12, 16, 28, 8
+    COMBOBOX IDC_BENCH_ALT, 44, 14, 62, 60, CBS_DROPDOWNLIST | WS_VSCROLL | WS_TABSTOP
+    COMBOBOX IDC_BENCH_KEY, 110, 14, 40, 100, CBS_DROPDOWNLIST | WS_VSCROLL | WS_TABSTOP
+    LTEXT "Buffer fra&mes:", -1, 12, 32, 62, 8
+    EDITTEXT IDC_BENCH_FRAMES, 78, 30, 44, 12, ES_NUMBER | ES_AUTOHSCROLL
+    LTEXT "1000-500000", -1, 126, 32, 52, 8
+    LTEXT "Max fi&les:", -1, 12, 48, 62, 8
+    EDITTEXT IDC_BENCH_FILES, 78, 46, 28, 12, ES_NUMBER | ES_AUTOHSCROLL
+    CONTROL "", IDC_BENCH_FILES_SPIN, "msctls_updown32", UDS_SETBUDDYINT | UDS_ALIGNRIGHT | UDS_ARROWKEYS | UDS_NOTHOUSANDS, 106, 46, 10, 12
+    LTEXT "1-999", -1, 126, 48, 52, 8
+
+    GROUPBOX "Statistics", -1, 6, 68, 174, 28
+    LTEXT "Leave out the first", -1, 12, 82, 62, 8
+    EDITTEXT IDC_SKIP, 78, 80, 28, 12, ES_NUMBER | ES_AUTOHSCROLL
+    CONTROL "", IDC_SKIP_SPIN, "msctls_updown32", UDS_SETBUDDYINT | UDS_ALIGNRIGHT | UDS_ARROWKEYS | UDS_NOTHOUSANDS, 106, 80, 10, 12
+    LTEXT "seconds", -1, 120, 82, 40, 8
+
+    GROUPBOX "Screenshot", -1, 186, 2, 180, 98
+    LTEXT "Ke&y:", -1, 192, 16, 26, 8
+    COMBOBOX IDC_SHOT_ALT, 222, 14, 62, 60, CBS_DROPDOWNLIST | WS_VSCROLL | WS_TABSTOP
+    COMBOBOX IDC_SHOT_KEY, 288, 14, 40, 100, CBS_DROPDOWNLIST | WS_VSCROLL | WS_TABSTOP
+    LTEXT "Fo&rmat:", -1, 192, 32, 26, 8
+    COMBOBOX IDC_SHOT_FORMAT, 222, 30, 50, 40, CBS_DROPDOWNLIST | WS_VSCROLL | WS_TABSTOP
+    AUTORADIOBUTTON "&Auto", IDC_GAMMA_AUTO, 192, 48, 30, 10, WS_GROUP | WS_TABSTOP
+    AUTORADIOBUTTON "Fi&xed:", IDC_GAMMA_FIXED, 224, 48, 34, 10
+    CONTROL "", IDC_GAMMA_SLIDER, "msctls_trackbar32", TBS_NOTICKS | WS_TABSTOP, 260, 46, 76, 14
+    LTEXT "", IDC_GAMMA_VALUE, 340, 49, 24, 8
+    LTEXT "Frame buffer, then the saved picture:", -1, 192, 62, 130, 8
+    CONTROL "", IDC_GAMMA_SAMPLE, "STATIC", SS_OWNERDRAW | WS_BORDER, 192, 71, 170, 18
+    AUTOCHECKBOX "&Include the overlay in the picture", IDC_SHOT_OVERLAY, 192, 90, 170, 10
+
+    GROUPBOX "Where files are saved", -1, 6, 102, 360, 76
+    LTEXT "&Benchmarks:", -1, 12, 114, 80, 8
+    EDITTEXT IDC_BENCH_DIR, 12, 123, 262, 12, ES_AUTOHSCROLL | ES_READONLY
+    PUSHBUTTON "Bro&wse...", IDC_BENCH_BROWSE, 278, 122, 40, 14
+    PUSHBUTTON "Defaul&t", IDC_BENCH_DEFAULT, 322, 122, 38, 14
+    LTEXT "&Screenshots:", -1, 12, 140, 80, 8
+    EDITTEXT IDC_SHOT_DIR, 12, 149, 262, 12, ES_AUTOHSCROLL | ES_READONLY
+    PUSHBUTTON "Browse...", IDC_SHOT_BROWSE, 278, 148, 40, 14
+    PUSHBUTTON "Default", IDC_SHOT_DEFAULT, 322, 148, 38, 14
+    LTEXT "", IDC_CAP_WARN, 12, 164, 348, 12
+END
+
 STRINGTABLE
 BEGIN
     IDS_TITLE, "voodoo-osd"
@@ -93,6 +144,15 @@ BEGIN
     IDS_ALT_LEFT, "Left Alt only"
     IDS_KEY_NONE, "None"
     IDS_AUTO, "Automatic"
+    IDS_TAB_CAPTURE, "Capture"
+    IDS_BROWSE_FOLDER, "Choose the folder"
+    IDS_FOLDER_REFUSED, "This folder cannot be used: "
+    IDS_CONFLICT_AB, "The A/B key is the same as the show/hide key: A/B mode would be off. "
+    IDS_CONFLICT_BENCH, "The recording key is the same as the show/hide key: recording would be off. "
+    IDS_CONFLICT_SHOT, "The screenshot key is already used by another key: screenshots would be off. "
+    IDS_FOLDER_HINT, "Empty = voodoo-osd\\Benchmarks and voodoo-osd\\Screenshots next to the DLL."
+    IDS_FORMAT + 0, "BMP"
+    IDS_FORMAT + 1, "PNG"
     IDS_RENDERER + 0, "Automatic"
     IDS_RENDERER + 1, "Glide (triangles)"
     IDS_RENDERER + 2, "LFB (frame buffer)"

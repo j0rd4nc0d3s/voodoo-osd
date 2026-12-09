@@ -61,10 +61,29 @@ int app_dll_kind(const char *path, char *version, unsigned size);
  * screen scaled down; 1 = the overlay and a margin, as large as fits. */
 void pv_render(const cfg_t *c, int w, int h, int zoom, unsigned long *panel);
 
-/* ---- page.c: the Overlay page of the window ---- */
-BOOL CALLBACK page_proc(HWND dlg, UINT msg, WPARAM wp, LPARAM lp);
-/* Shows the settings again (after a file was loaded, or Defaults). */
-void page_refresh(HWND dlg);
+/* ---- bind.c: controls bound to options of the table ---- */
+
+enum { B_CHECK, B_CHOICE, B_KEY, B_ALT, B_SIZE, B_NUM };
+
+typedef struct {
+    int ctl, opt, kind;
+    int strbase;                        /* B_CHOICE: IDS_xxx of the first name */
+    int spin;                           /* B_NUM: the up-down control, 0 = none */
+} bind_t;
+
+void bind_fill(HWND dlg, const bind_t *b, int n);
+void bind_load(HWND dlg, const cfg_t *c, const bind_t *b, int n);
+/* A control sent a notification. 0 = not one of ours, 1 = handled (nothing
+ * changed), 2 = the value in 'c' changed. */
+int bind_command(HWND dlg, cfg_t *c, const bind_t *b, int n, int ctl, int code);
+void bind_combo_add(HWND dlg, int ctl, const char *text);
+
+/* ---- the pages of the window; each shows the settings again on WM_APP + 1 ---- */
+#define WM_APP_CHANGED (WM_APP)         /* page -> window: a value changed */
+#define WM_APP_REFRESH (WM_APP + 1)     /* window -> page: show the settings again */
+#define WM_APP_VALIDATE (WM_APP + 2)    /* window -> page: a value elsewhere changed */
+BOOL CALLBACK page_proc(HWND dlg, UINT msg, WPARAM wp, LPARAM lp);      /* Overlay */
+BOOL CALLBACK capture_proc(HWND dlg, UINT msg, WPARAM wp, LPARAM lp);   /* Capture */
 
 /* ---- strings (the STRINGTABLE of the resources) ---- */
 void app_str(UINT id, char *out, unsigned size);

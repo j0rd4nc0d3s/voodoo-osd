@@ -436,12 +436,61 @@ static void test_logs(void)
     CHECK(vo_opt_get("x.ini", VO_O_CORNER) == 0 && logs == 0);
 }
 
+/* The 0.3.0 chain of tests in vo_core_config, with the keys as numbers. */
+static unsigned legacy_conflicts(const vo_keys *k)
+{
+    unsigned bits = 0;
+    int ab = k->ab_vk, bench = k->bench_vk, shot = k->shot_vk;
+
+    if (ab != 0 && ab == k->hot_vk && k->ab_alt == k->hot_alt && !k->ab_shift) {
+        bits |= 1;
+        ab = 0;
+    }
+    if (bench != 0 && bench == k->hot_vk && k->bench_alt == k->hot_alt) {
+        bits |= 2;
+        bench = 0;
+    }
+    if (shot != 0 && ((shot == k->hot_vk && k->shot_alt == k->hot_alt) ||
+                      (shot == bench && k->shot_alt == k->bench_alt)))
+        bits |= 4;
+    (void)ab;
+    return bits;
+}
+
+static void test_conflicts(void)
+{
+    static const int vks[] = { 0, 82, 112, 122 };
+    static const int alts[] = { 0, 18, 164 };
+    unsigned long n;
+    vo_keys k;
+
+    for (n = 0; n < 4UL * 3 * 4 * 3 * 2 * 4 * 3 * 4 * 3; n++) {
+        unsigned long m = n;
+
+        k.hot_vk = vks[m % 4]; m /= 4;
+        k.hot_alt = alts[m % 3]; m /= 3;
+        k.ab_vk = vks[m % 4]; m /= 4;
+        k.ab_alt = alts[m % 3]; m /= 3;
+        k.ab_shift = (int)(m % 2); m /= 2;
+        k.bench_vk = vks[m % 4]; m /= 4;
+        k.bench_alt = alts[m % 3]; m /= 3;
+        k.shot_vk = vks[m % 4]; m /= 4;
+        k.shot_alt = alts[m % 3];
+        if (vo_opt_conflicts(&k) != legacy_conflicts(&k)) {
+            printf("FAIL: conflicts differ for case %lu\n", n);
+            failures++;
+            return;
+        }
+    }
+}
+
 int main(void)
 {
     test_table();
     test_same_as_0_3_0();
     test_valid();
     test_logs();
+    test_conflicts();
     if (failures) {
         printf("%d options test(s) failed\n", failures);
         return 1;

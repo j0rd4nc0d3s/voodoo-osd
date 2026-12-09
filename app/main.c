@@ -7,8 +7,10 @@
 HINSTANCE g_inst;
 
 static cfg_t g_cfg;
-static HWND g_page;
+#define NPAGES 2
+static HWND g_pages[NPAGES];            /* Overlay, Capture */
 static int g_open;                      /* a settings file is loaded */
+static int g_first_tab;                 /* "/tab N": the page shown at the start */
 
 static void set_status(HWND dlg, const char *text)
 {
@@ -71,6 +73,14 @@ static void update_status(HWND dlg, const char *message)
     set_status(dlg, t);
 }
 
+static void refresh_pages(void)
+{
+    int i;
+
+    for (i = 0; i < NPAGES; i++)
+        (void)SendMessageA(g_pages[i], WM_APP_REFRESH, 0, 0);
+}
+
 static int open_ini(HWND dlg, const char *path)
 {
     const char *w;
@@ -96,7 +106,7 @@ static int open_ini(HWND dlg, const char *path)
         return 0;
     g_open = 1;
     SetDlgItemTextA(dlg, IDC_INI_PATH, path);
-    page_refresh(g_page);
+    refresh_pages();
     update_status(dlg, NULL);
     return 1;
 }
@@ -169,9 +179,13 @@ static void save(HWND dlg)
     update_status(dlg, msg);
 }
 
-static void layout_page(HWND dlg)
+/* Puts every page in the display area of the tab and shows the selected one. A
+ * page that is not shown is also disabled, so its mnemonics and Tab stops are
+ * not reachable. */
+static void show_pages(HWND dlg)
 {
     HWND tab = GetDlgItem(dlg, IDC_TAB);
+    int sel = (int)SendMessageA(tab, TCM_GETCURSEL, 0, 0), i;
     RECT r;
     POINT pt;
 
@@ -180,28 +194,42 @@ static void layout_page(HWND dlg)
     pt.x = r.left;
     pt.y = r.top;
     ScreenToClient(dlg, &pt);
-    (void)SetWindowPos(g_page, HWND_TOP, pt.x, pt.y, r.right - r.left, r.bottom - r.top,
-                       SWP_SHOWWINDOW);
+    for (i = 0; i < NPAGES; i++) {
+        (void)SetWindowPos(g_pages[i], HWND_TOP, pt.x, pt.y, r.right - r.left, r.bottom - r.top,
+                           i == sel ? SWP_SHOWWINDOW : SWP_HIDEWINDOW);
+        (void)EnableWindow(g_pages[i], i == sel);
+    }
+}
+
+static void add_tab(HWND dlg, int index, UINT title)
+{
+    TCITEMA item;
+    char t[32];
+
+    app_str(title, t, sizeof t);
+    item.mask = TCIF_TEXT;
+    item.pszText = t;
+    (void)SendDlgItemMessageA(dlg, IDC_TAB, TCM_INSERTITEMA, (WPARAM)index, (LPARAM)&item);
 }
 
 static BOOL CALLBACK main_proc(HWND dlg, UINT msg, WPARAM wp, LPARAM lp)
 {
-    char exe[MAX_PATH], t[64];
-    TCITEMA item;
+    char exe[MAX_PATH];
     unsigned n;
 
-    (void)lp;
     switch (msg) {
     case WM_INITDIALOG:
         InitCommonControls();
         SetWindowTextA(dlg, "voodoo-osd " VO_VERSION);
-        item.mask = TCIF_TEXT;
-        app_str(IDS_TAB_OVERLAY, t, sizeof t);
-        item.pszText = t;
-        (void)SendDlgItemMessageA(dlg, IDC_TAB, TCM_INSERTITEMA, 0, (LPARAM)&item);
-        g_page = CreateDialogParamA(g_inst, MAKEINTRESOURCEA(IDD_OVERLAY), dlg, page_proc,
-                                    (LPARAM)&g_cfg);
-        layout_page(dlg);
+        add_tab(dlg, 0, IDS_TAB_OVERLAY);
+        add_tab(dlg, 1, IDS_TAB_CAPTURE);
+        g_pages[0] = CreateDialogParamA(g_inst, MAKEINTRESOURCEA(IDD_OVERLAY), dlg, page_proc,
+                                        (LPARAM)&g_cfg);
+        g_pages[1] = CreateDialogParamA(g_inst, MAKEINTRESOURCEA(IDD_CAPTURE), dlg, capture_proc,
+                                        (LPARAM)&g_cfg);
+        if (g_first_tab > 0 && g_first_tab < NPAGES)
+            (void)SendDlgItemMessageA(dlg, IDC_TAB, TCM_SETCURSEL, (WPARAM)g_first_tab, 0);
+        show_pages(dlg);
         /* the glideovl.ini next to this program is the template for new games */
         n = GetModuleFileNameA(NULL, exe, sizeof exe);
         if (n != 0 && n < sizeof exe - 16) {
@@ -212,8 +240,14 @@ static BOOL CALLBACK main_proc(HWND dlg, UINT msg, WPARAM wp, LPARAM lp)
             (void)open_ini(dlg, exe);
         }
         return TRUE;
-    case WM_APP:                        /* a control of the page changed a value */
+    case WM_APP_CHANGED:                /* a control of a page changed a value */
         update_status(dlg, NULL);
+        for (n = 0; n < NPAGES; n++)
+            (void)SendMessageA(g_pages[n], WM_APP_VALIDATE, 0, 0);
+        return TRUE;
+    case WM_NOTIFY:
+        if (wp == IDC_TAB && ((NMHDR *)lp)->code == TCN_SELCHANGE)
+            show_pages(dlg);
         return TRUE;
     case WM_COMMAND:
         switch (LOWORD(wp)) {
@@ -226,7 +260,7 @@ static BOOL CALLBACK main_proc(HWND dlg, UINT msg, WPARAM wp, LPARAM lp)
         case IDC_DEFAULTS:
             if (g_open) {
                 cfg_defaults(&g_cfg);
-                page_refresh(g_page);
+                refresh_pages();
                 update_status(dlg, NULL);
             }
             return TRUE;
@@ -293,6 +327,9 @@ static int run(void)
     g_inst = GetModuleHandleA(NULL);
     if (is_selftest(args, folder, sizeof folder))
         return app_selftest(folder);
+    if (args[0] == '/' && args[1] == 't' && args[2] == 'a' && args[3] == 'b' && args[4] == ' ' &&
+        args[5] >= '0' && args[5] <= '9')
+        g_first_tab = args[5] - '0';
     (void)DialogBoxParamA(g_inst, MAKEINTRESOURCEA(IDD_MAIN), NULL, main_proc, 0);
     return 0;
 }

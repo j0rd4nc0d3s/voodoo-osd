@@ -73,6 +73,18 @@ int vo_opt_key_parse(const char *text);
  * vo_out_check (src/output.c), which looks at the drive and the folders. */
 int vo_opt_valid(int id, const char *text);
 
+/* The hotkeys as read (virtual key 0 = none, alt 0 = the key alone). */
+typedef struct {
+    int hot_vk, hot_alt;
+    int ab_vk, ab_alt, ab_shift;
+    int bench_vk, bench_alt;
+    int shot_vk, shot_alt;
+} vo_keys;
+
+/* Hotkeys the proxy switches off because another one uses the same key. */
+enum { VO_CONFLICT_AB = 1, VO_CONFLICT_BENCH = 2, VO_CONFLICT_SHOT = 4 };
+unsigned vo_opt_conflicts(const vo_keys *k);
+
 /* 0xRRGGBB of the color of the values (index of "color") and of the names
  * (index of "label_color"). */
 unsigned long vo_opt_color_rgb(int index);
