@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- The README in Spanish (Spain), French, German, Italian and Dutch (`README.es.md`, `README.fr.md`, `README.de.md`, `README.it.md`, `README.nl.md`), made with the help of AI and waiting for native speakers; the English one prevails. Terms are fixed in `docs/translations/GLOSSARY.md`.
+
+### Changed
+
+- The Spanish summary at the end of `README.md` is replaced by `README.es.md`; every README starts with the same line of languages.
+
 ## [1.0.0] - 2026-12-09
 
 The first stable release: the proxies of 0.3.0 plus `voodoo-osd.exe`, a configuration tool that installs them in a game folder and edits `glideovl.ini`, with game profiles, a live preview and the same validation as the DLLs. Tested on real hardware only on Windows 98 SE with a Voodoo2 SLI pair and `glide2x.dll`, with Driver, Need for Speed II SE and III, Quake II, Unreal Gold and Croc; `glide3x.dll`, the other cards and the other Windows versions only against a fake Glide or not at all.
