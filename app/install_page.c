@@ -291,7 +291,7 @@ static void do_uninstall(HWND dlg)
 {
     uninst_opts o;
     uninst_result r;
-    char err[200], t[200], more[100];
+    char err[200];
     int i;
 
     if (g_dir[0] == '\0' || !ask(dlg, IDS_ASK_UNINSTALL))
@@ -301,6 +301,8 @@ static void do_uninstall(HWND dlg)
     if (!inst_uninstall(g_dir, &o, &r, err, sizeof err)) {
         message(dlg, err, MB_OK | MB_ICONWARNING);
     } else {
+        char t[200], more[100];
+
         app_str(IDS_UNINSTALLED, t, sizeof t);
         if (r.kept_foreign) {
             app_str(IDS_FOREIGN_KEPT, more, sizeof more);
