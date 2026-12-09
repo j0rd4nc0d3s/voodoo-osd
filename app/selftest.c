@@ -187,7 +187,7 @@ static void test_every_option(void)
     static const char *const keys[] = { "none", "A", "z", "5", "F1", "f12" };
     static const char *const gammas[] = { "auto", "1.0", "1.3", "2.25", "3.0" };
     char ini[MAX_PATH], outdir[MAX_PATH], cand[8][CFG_TEXT], err[200];
-    int id, k, n;
+    int id, k;
 
     path_of(ini, sizeof ini, "every");
     (void)CreateDirectoryA(ini, NULL);
@@ -195,8 +195,8 @@ static void test_every_option(void)
     path_of(outdir, sizeof outdir, "out\\deep");
     for (id = 0; id < VO_O_COUNT; id++) {
         const vo_opt *o = &vo_opts[id];
+        int n = 0;
 
-        n = 0;
         switch (o->type) {
         case VO_OT_BOOL:
         case VO_OT_ALT:

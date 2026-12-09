@@ -160,6 +160,13 @@ int cfg_dirty(const cfg_t *c)
 }
 
 /* The text in the form it is written: names in lower case, keys in upper case. */
+static void upper_case(char *s)
+{
+    for (; *s != '\0'; s++)
+        if (*s >= 'a' && *s <= 'z')
+            *s = (char)(*s - 'a' + 'A');
+}
+
 static void canonical(int id, const char *text, char *out, unsigned size)
 {
     const vo_opt *o = &vo_opts[id];
@@ -172,14 +179,10 @@ static void canonical(int id, const char *text, char *out, unsigned size)
             if (same_nocase(o->names[k], text))
                 vo_strlcpy(out, size, o->names[k]);
     } else if (o->type == VO_OT_KEY) {
-        unsigned i;
-
         if (same_nocase("none", text))
             vo_strlcpy(out, size, "none");
         else
-            for (i = 0; out[i] != '\0'; i++)
-                if (out[i] >= 'a' && out[i] <= 'z')
-                    out[i] = (char)(out[i] - 'a' + 'A');
+            upper_case(out);
     } else if (o->type == VO_OT_GAMMA && same_nocase("auto", text)) {
         vo_strlcpy(out, size, "auto");
     } else if (o->type == VO_OT_INT || o->type == VO_OT_BOOL || o->type == VO_OT_ALT) {
