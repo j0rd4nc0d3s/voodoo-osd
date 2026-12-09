@@ -1,3 +1,4 @@
+<!-- translated-from: README.md sha256:3ff642eac16fcc4a8728b8e877b25ff3f6e227aa4ca0aa890fc4be36a1e803d3 -->
 <p align="center"><a href="README.md">English</a> · <a href="README.es.md">Español</a> · <a href="README.fr.md">Français</a> · <a href="README.de.md">Deutsch</a> · <a href="README.it.md">Italiano</a> · <a href="README.nl.md">Nederlands</a></p>
 
 > **Traduzione del [README in inglese](README.md), realizzata con l'aiuto dell'IA.** In caso di differenze, fa fede la versione inglese. Le correzioni sono benvenute: apri una [segnalazione di correzione della traduzione](https://github.com/j0rd4nc0d3s/voodoo-osd/issues/new?template=translation_fix.yml).

@@ -10,6 +10,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 
 - The README in Spanish (Spain), French, German, Italian and Dutch (`README.es.md`, `README.fr.md`, `README.de.md`, `README.it.md`, `README.nl.md`), made with the help of AI and waiting for native speakers; the English one prevails. Terms are fixed in `docs/translations/GLOSSARY.md`.
+- `tools/check-translations.sh`, run in CI: the six READMEs exist, share the line of languages and have working internal and relative links; each translation records the hash of the `README.md` it comes from, and an out-of-date one is a warning in pull requests and stops a release. A *Translation fix* issue form for corrections.
 
 ### Changed
 
