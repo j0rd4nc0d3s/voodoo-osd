@@ -11,6 +11,7 @@
 #include "vo_shot.h"
 #include "vo_image.h"
 #include "vo_out.h"
+#include "vo_opts.h"
 
 #define DEFAULT_GAMMA 1300UL    /* what 3dfx drivers start with */
 #define NOTICE_MS 2000UL
@@ -47,9 +48,6 @@ static struct {
 
 int vo_shot_init(const char *ini)
 {
-    char t[16];
-    DWORD n;
-
     s.region = (fn_region)vo_real_proc("_grLfbReadRegion@28");
     s.lock = (vo_fn_lock)vo_real_proc("_grLfbLock@24");
     s.unlock = (vo_fn_unlock)vo_real_proc("_grLfbUnlock@8");
@@ -57,21 +55,9 @@ int vo_shot_init(const char *ini)
         vo_log("screenshot: the real DLL cannot read the frame buffer");
         return 0;
     }
-    n = GetPrivateProfileStringA("screenshot", "format", "bmp", t, sizeof t, ini);
-    s.format = n == 3 && vo_ends_with_nocase(t, "png") ? VO_PNG : VO_BMP;
-    if (s.format == VO_BMP && !(n == 3 && vo_ends_with_nocase(t, "bmp")))
-        vo_log("screenshot: invalid format, using bmp");
-    n = GetPrivateProfileStringA("screenshot", "gamma", "auto", t, sizeof t, ini);
-    s.forced = 0;
-    if (!(n == 4 && vo_ends_with_nocase(t, "auto"))) {
-        unsigned long v = n < sizeof t - 1 ? vo_gamma_parse(t) : 0;
-
-        if (v >= 1000UL && v <= 3000UL)
-            s.forced = v;
-        else
-            vo_log("screenshot: gamma must be auto or 1.0..3.0, using auto");
-    }
-    s.with_overlay = GetPrivateProfileIntA("screenshot", "include_overlay", 0, ini) != 0;
+    s.format = vo_opt_get(ini, VO_O_SHOT_FORMAT) == 1 ? VO_PNG : VO_BMP;
+    s.forced = vo_opt_gamma(ini);
+    s.with_overlay = vo_opt_get(ini, VO_O_SHOT_OVERLAY) != 0;
     return 1;
 }
 

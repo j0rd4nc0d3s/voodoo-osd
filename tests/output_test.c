@@ -93,6 +93,9 @@ DWORD GetPrivateProfileStringA(const char *s, const char *k, const char *d, char
     snprintf(o, n, "%s", d);
     return (DWORD)strlen(o);
 }
+/* options.c is linked for the key names only; nothing here asks for a number */
+UINT GetPrivateProfileIntA(const char *s, const char *k, int d, const char *f)
+{ (void)s; (void)k; (void)f; return (UINT)d; }
 void vo_log(const char *m) { strncat(logbuf, m, sizeof logbuf - strlen(logbuf) - 2); strcat(logbuf, "\n"); }
 void vo_log_s(const char *m, const char *v)
 { char t[600]; snprintf(t, sizeof t, "%s%s", m, v); vo_log(t); }

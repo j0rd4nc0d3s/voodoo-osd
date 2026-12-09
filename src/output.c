@@ -4,6 +4,7 @@
  * system folders. File names are always made by the program and a file that
  * exists is never opened. */
 #include "vo_out.h"
+#include "vo_opts.h"
 
 #define NAME_ROOM 80        /* "\" + exe + "_date_time" + tag + "_999" + ".ext" */
 #define MAX_DIR (MAX_PATH - 1 - NAME_ROOM)
@@ -157,7 +158,7 @@ static const char *check_typed(const char *path)
     return NULL;
 }
 
-static void choose(int kind, const char *ini, const char *key, const char *dll_dir,
+static void choose(int kind, const char *ini, int opt, const char *dll_dir,
                    const char *leaf)
 {
     char typed[MAX_PATH];
@@ -165,7 +166,7 @@ static void choose(int kind, const char *ini, const char *key, const char *dll_d
     DWORD n;
 
     g_dir[kind][0] = '\0';
-    n = GetPrivateProfileStringA("output", key, "", typed, sizeof typed, ini);
+    n = vo_opt_text(ini, opt, typed, sizeof typed);
     if (n >= sizeof typed - 1) {
         why = "too long";
     } else if (n != 0) {
@@ -178,7 +179,7 @@ static void choose(int kind, const char *ini, const char *key, const char *dll_d
             vo_strlcpy(g_dir[kind], sizeof g_dir[kind], typed);
     }
     if (why != NULL) {
-        vo_log_s("output: invalid value, using the default for ", key);
+        vo_log_s("output: invalid value, using the default for ", vo_opts[opt].key);
         vo_log_s("output: reason: ", why);
     }
     if (g_dir[kind][0] == '\0') {
@@ -189,7 +190,7 @@ static void choose(int kind, const char *ini, const char *key, const char *dll_d
         vo_strlcat(def, sizeof def, leaf);
         why = vo_strlen(dll_dir) + vo_strlen(leaf) + 11 < sizeof def ? prepare(def) : "too long";
         if (why != NULL) {
-            vo_log_s("output: no usable folder, nothing will be written for ", key);
+            vo_log_s("output: no usable folder, nothing will be written for ", vo_opts[opt].key);
             vo_log_s("output: reason: ", why);
             return;
         }
@@ -211,8 +212,8 @@ void vo_out_init(const char *ini)
     dll_dir[i] = '\0';
 
     mode = SetErrorMode(SEM_FAILCRITICALERRORS);   /* no "insert a disk" boxes */
-    choose(VO_OUT_BENCHMARKS, ini, "benchmarks_dir", dll_dir, "Benchmarks");
-    choose(VO_OUT_SCREENSHOTS, ini, "screenshots_dir", dll_dir, "Screenshots");
+    choose(VO_OUT_BENCHMARKS, ini, VO_O_BENCHMARKS_DIR, dll_dir, "Benchmarks");
+    choose(VO_OUT_SCREENSHOTS, ini, VO_O_SCREENSHOTS_DIR, dll_dir, "Screenshots");
     SetErrorMode(mode);
 }
 

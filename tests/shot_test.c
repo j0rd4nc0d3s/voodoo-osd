@@ -244,7 +244,7 @@ int main(void)
     CHECK(!strcmp(out_ext, "png") && !memcmp(file + 1, "PNG", 3));
     ini_format = "jpg";
     logbuf[0] = '\0';
-    CHECK(vo_shot_init("x.ini") && strstr(logbuf, "invalid format"));
+    CHECK(vo_shot_init("x.ini") && strstr(logbuf, "screenshot: invalid value, using the default for format"));
     ini_format = "bmp";
     CHECK(vo_shot_init("x.ini"));
 
