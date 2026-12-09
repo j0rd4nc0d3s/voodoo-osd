@@ -6,6 +6,8 @@
 
 CPU ?= 6r
 VERSION ?= dev
+# FILEVERSION from VERSION: 0.3.0 -> 0,3,0,0; 0.4.0-rc.1 -> 0,4,0,0; dev -> 0,0,0,0
+VER_NUM := $(shell printf '%s' '$(VERSION)' | awk -F'[.+-]' '{ printf "%d,%d,%d,0", $$1+0, $$2+0, $$3+0 }')
 ifeq ($(filter $(CPU),6r 5r),)
 $(error CPU must be 6r (i686) or 5r (i586), got '$(CPU)')
 endif
@@ -38,7 +40,7 @@ OBJS2 := $(COMMON:%=$(G2)/%.obj) $(G2)/api2.obj $(G2)/exports_gen.obj $(G2)/stub
 OBJS3 := $(COMMON:%=$(G3)/%.obj) $(G3)/api3.obj $(G3)/exports_gen.obj $(G3)/stubs.obj
 HEADERS := include/vo.h include/vo_draw.h include/vo_core.h include/vo_card.h include/vo_out.h include/vo_clock.h include/vo_stats.h include/vo_bench.h include/vo_cpu.h include/vo_texmem.h include/vo_image.h include/vo_shot.h include/vo_opts.h include/vo_lines.h
 
-.PHONY: all dist clean test check-ini
+.PHONY: all dist clean test check-ini FORCE
 
 third_party/glide2x/sst1/glide.h third_party/glide3x/h5/glide.h:
 	@echo "error: Glide headers missing; run tools/fetch-glide-headers.sh" >&2; exit 1
@@ -47,10 +49,15 @@ all: $(B)/glide2x.dll $(B)/glide3x.dll
 $(G2) $(G3):
 	mkdir -p $@
 
-$(G2)/%.obj: src/%.c $(HEADERS) third_party/glide2x/sst1/glide.h | $(G2)
+# VERSION goes into every object and the version resources: rebuild when it changes
+$(B)/version.stamp: FORCE | $(G2)
+	@echo '$(VERSION)' | cmp -s - $@ || echo '$(VERSION)' > $@
+FORCE:
+
+$(G2)/%.obj: src/%.c $(HEADERS) $(B)/version.stamp third_party/glide2x/sst1/glide.h | $(G2)
 	$(CC) $(CFLAGS2) -fo=$@ $<
 
-$(G3)/%.obj: src/%.c $(HEADERS) third_party/glide3x/h5/glide.h | $(G3)
+$(G3)/%.obj: src/%.c $(HEADERS) $(B)/version.stamp third_party/glide3x/h5/glide.h | $(G3)
 	$(CC) $(CFLAGS3) -fo=$@ $<
 
 $(G2)/exports.stamp: src/exports.lst | $(G2)
@@ -69,14 +76,21 @@ $(G2)/exports_gen.obj: $(G2)/exports_gen.c include/vo.h
 $(G3)/exports_gen.obj: $(G3)/exports_gen.c include/vo.h
 	$(CC) $(CFLAGS3) -fo=$@ $<
 
+# the version resource of each proxy (src/version.rc)
+$(G2)/version.res: src/version.rc Makefile $(B)/version.stamp | $(G2)
+	wrc -q -r -bt=nt -dVO_RC_GLIDE=2 -dVO_RC_NUM=$(VER_NUM) '-dVO_RC_STR="$(VERSION)"' -i=$(WATCOM)/h -i=$(WATCOM)/h/nt -fo=$@ $<
+$(G3)/version.res: src/version.rc Makefile $(B)/version.stamp | $(G3)
+	wrc -q -r -bt=nt -dVO_RC_GLIDE=3 -dVO_RC_NUM=$(VER_NUM) '-dVO_RC_STR="$(VERSION)"' -i=$(WATCOM)/h -i=$(WATCOM)/h/nt -fo=$@ $<
+
 %/stubs.obj: %/stubs.asm
 	$(AS) -zq -fo=$@ $<
 
 # NOTE: '@' starts a file reference in wlink directives, so decorated names are quoted.
-# $(call link,<dll name>,<objects>,<export list>,<image base>)
+# $(call link,<dll name>,<objects>,<export list>,<image base>,<resource file>)
 define link
 { echo "system nt_dll"; \
   echo "option quiet, nodefaultlibs, start='_DllEntry@12', offset=$(4)"; \
+  echo "option resource=$(5)"; \
   echo "libpath $(WATCOM)/lib386/nt"; \
   echo "libpath $(WATCOM)/lib386"; \
   echo "library kernel32, version, user32, advapi32"; \
@@ -86,11 +100,11 @@ define link
 $(LD) @$(B)/$(1).lnk
 endef
 
-$(B)/glide2x.dll: $(OBJS2) src/exports.lst Makefile
-	$(call link,glide2x.dll,$(OBJS2),src/exports.lst,0x6F000000)
+$(B)/glide2x.dll: $(OBJS2) $(G2)/version.res src/exports.lst Makefile
+	$(call link,glide2x.dll,$(OBJS2),src/exports.lst,0x6F000000,$(G2)/version.res)
 
-$(B)/glide3x.dll: $(OBJS3) src/exports3.lst Makefile
-	$(call link,glide3x.dll,$(OBJS3),src/exports3.lst,0x6E000000)
+$(B)/glide3x.dll: $(OBJS3) $(G3)/version.res src/exports3.lst Makefile
+	$(call link,glide3x.dll,$(OBJS3),src/exports3.lst,0x6E000000,$(G3)/version.res)
 
 dist: all
 	mkdir -p dist

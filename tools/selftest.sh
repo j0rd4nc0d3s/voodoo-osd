@@ -23,6 +23,8 @@ command -v winepath >/dev/null || { echo "error: winepath not found" >&2; exit 2
 
 echo "== build"
 make --no-print-directory CPU=6r all >/dev/null
+tools/check-version.sh build/6r/glide2x.dll glide2x dev >/dev/null
+tools/check-version.sh build/6r/glide3x.dll glide3x dev >/dev/null
 mkdir -p "$out"
 # build_fake <name> <export list> <version minor> [2|3|wrapper]: a fake "real"
 # DLL that exports exactly that list, and the test game that goes with it.
