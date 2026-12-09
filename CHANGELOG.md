@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- A version resource in `glide2x.dll` and `glide3x.dll` (product `voodoo-osd`, the release version and a description): it shows in the Windows file properties and lets the upcoming configuration tool tell our DLLs from the real ones before it replaces or deletes anything.
+
 ### Changed
 
 - A `benchmarks_dir` or `screenshots_dir` on a CD-ROM drive is refused when the folder is chosen (it was refused later, as not writable): the default folder is used and `glideovl.log` says why.
