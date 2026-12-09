@@ -25,7 +25,28 @@ static int lang_string(const void *block, const char *name, char *out, unsigned 
     return 0;
 }
 
-int app_dll_kind(const char *path, char *version, unsigned size)
+/* The file name of 'path' is "<internal>.dll" (any case), internal being glide2x or glide3x. */
+static int is_name_of(const char *path, const char *internal)
+{
+    unsigned n = vo_strlen(path), i, k = 0;
+
+    if (lstrcmpA(internal, "glide2x") != 0 && lstrcmpA(internal, "glide3x") != 0)
+        return 0;
+    for (i = n; i > 0 && path[i - 1] != '\\'; i--)
+        ;
+    for (; path[i] != '\0' && k < 7; i++, k++) {
+        char c = path[i];
+
+        if (c >= 'A' && c <= 'Z')
+            c = (char)(c + 32);
+        if (c != internal[k])
+            return 0;
+    }
+    return k == 7 && path[i] == '.' && (path[i + 1] | 32) == 'd' && (path[i + 2] | 32) == 'l' &&
+           (path[i + 3] | 32) == 'l' && path[i + 4] == '\0';
+}
+
+int app_dll_kind_named(const char *path, const char *name, char *version, unsigned size)
 {
     static char block[MAX_VERINFO];
     char product[48], internal[16];
@@ -52,11 +73,16 @@ int app_dll_kind(const char *path, char *version, unsigned size)
     if (!lang_string(block, "ProductName", product, sizeof product) ||
         lstrcmpA(product, "voodoo-osd") != 0)
         return DLL_OTHER;
-    /* the file is one of the two proxies, not another program of ours */
+    /* the file is the proxy its name says, not another program of ours, nor a renamed one */
     if (!lang_string(block, "InternalName", internal, sizeof internal) ||
-        (lstrcmpA(internal, "glide2x") != 0 && lstrcmpA(internal, "glide3x") != 0))
+        (name == NULL ? !is_name_of(path, internal) : lstrcmpA(internal, name) != 0))
         return DLL_OTHER;
     if (!lang_string(block, "FileVersion", version, size))
         vo_strlcpy(version, size, "?");
     return DLL_OURS;
+}
+
+int app_dll_kind(const char *path, char *version, unsigned size)
+{
+    return app_dll_kind_named(path, NULL, version, size);
 }

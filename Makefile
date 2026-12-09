@@ -88,10 +88,10 @@ $(G3)/version.res: src/version.rc Makefile $(B)/version.stamp | $(G3)
 # ---- voodoo-osd.exe, the configuration tool (app/): shares some of src/ with the proxies ----
 GA := $(B)/app
 APP_SHARED := options lines card scene font gamma path str output log
-APP_OWN := main cfg bind page capture preview verinfo selftest
+APP_OWN := main cfg bind page capture preview verinfo install known pe selftest selftest_inst
 OBJSA := $(APP_SHARED:%=$(GA)/%.obj) $(APP_OWN:%=$(GA)/%.obj)
 CFLAGSA := $(CFLAGS) -i=app -i=third_party/glide2x/sst1
-APP_HEADERS := app/app.h app/res/resource.h $(HEADERS)
+APP_HEADERS := app/app.h app/pe.h app/res/resource.h $(HEADERS)
 
 $(GA):
 	mkdir -p $@
@@ -161,6 +161,8 @@ test: third_party/glide2x/sst1/glide.h
 	build/test/texmem_test
 	$(HOSTCC) -std=gnu99 -Wall -Wextra -Werror -g -fsanitize=address,undefined -Itests/stubs -Iinclude tests/options_test.c src/options.c src/gamma.c src/path.c src/str.c -o build/test/options_test
 	build/test/options_test
+	$(HOSTCC) -std=gnu99 -Wall -Wextra -Werror -g -fsanitize=address,undefined tests/pe_test.c app/pe.c -o build/test/pe_test
+	build/test/pe_test
 	mkdir -p build/test/img
 	$(HOSTCC) -std=gnu99 -Wall -Wextra -Werror -g -fsanitize=address,undefined -Itests/stubs -Iinclude tests/image_test.c src/image.c src/gamma.c -lm -o build/test/image_test
 	build/test/image_test build/test/img
