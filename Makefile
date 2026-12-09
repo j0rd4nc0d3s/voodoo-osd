@@ -101,7 +101,7 @@ $(GA)/%.obj: src/%.c $(HEADERS) $(B)/version.stamp third_party/glide2x/sst1/glid
 $(GA)/%.obj: app/%.c $(APP_HEADERS) $(B)/version.stamp third_party/glide2x/sst1/glide.h | $(GA)
 	$(CC) $(CFLAGSA) -fo=$@ $<
 
-$(GA)/voodoo-osd.res: app/res/voodoo-osd.rc app/res/resource.h app/res/voodoo-osd.ico Makefile $(B)/version.stamp | $(GA)
+$(GA)/voodoo-osd.res: app/res/voodoo-osd.rc app/res/resource.h app/res/voodoo-osd.ico app/res/backdrop.bmp Makefile $(B)/version.stamp | $(GA)
 	wrc -q -r -bt=nt -dVO_RC_NUM=$(VER_NUM) '-dVO_RC_STR="$(VERSION)"' -i=app/res -i=$(WATCOM)/h -i=$(WATCOM)/h/nt -fo=$@ $<
 
 $(B)/voodoo-osd.exe: $(OBJSA) $(GA)/voodoo-osd.res Makefile

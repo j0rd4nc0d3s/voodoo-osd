@@ -29,3 +29,6 @@ glideovl.log
 .DS_Store
 Thumbs.db
 *:Zone.Identifier
+
+# Windows download marks
+*:Zone.Identifier

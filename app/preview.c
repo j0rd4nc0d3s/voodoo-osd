@@ -12,32 +12,92 @@
 
 static unsigned long *g_full;           /* the sample screen, 0x00RRGGBB, framebuffer values */
 
-static unsigned long mix(unsigned long a, unsigned long b, int k, int n)
+/* The sample game screen: a 400x300 picture (app/res/backdrop.bmp, a frame of a 3dfx
+ * tech demo) stretched to the screen size with bilinear interpolation. */
+#define MAX_W 1600
+
+static const unsigned char *g_bd;       /* its pixels, bottom up, 24 bit */
+static int g_bw, g_bh, g_bstride;
+static int g_bd_tried;
+static int g_xs[MAX_W + 1], g_xf[MAX_W + 1];
+
+static void find_backdrop(void)
 {
-    unsigned long r = (((a >> 16) & 255) * (unsigned long)(n - k) + ((b >> 16) & 255) * (unsigned long)k) / (unsigned long)n;
-    unsigned long g = (((a >> 8) & 255) * (unsigned long)(n - k) + ((b >> 8) & 255) * (unsigned long)k) / (unsigned long)n;
-    unsigned long bl = ((a & 255) * (unsigned long)(n - k) + (b & 255) * (unsigned long)k) / (unsigned long)n;
+    HRSRC r;
+    HGLOBAL h;
+    const unsigned char *p;
+    unsigned long head;
+
+    g_bd_tried = 1;
+    r = FindResourceA(g_inst, MAKEINTRESOURCEA(IDB_BACKDROP), RT_BITMAP);
+    if (r == NULL)
+        return;
+    h = LoadResource(g_inst, r);
+    p = h != NULL ? (const unsigned char *)LockResource(h) : NULL;
+    if (p == NULL || SizeofResource(g_inst, r) < 40UL)
+        return;
+    head = *(const unsigned long *)p;
+    g_bw = *(const int *)(p + 4);
+    g_bh = *(const int *)(p + 8);
+    if (head != 40UL || *(const unsigned short *)(p + 14) != 24 || g_bw < 2 || g_bh < 2 ||
+        g_bw > 4096 || g_bh > 4096 || *(const unsigned long *)(p + 16) != 0UL)
+        return;
+    g_bstride = (g_bw * 3 + 3) / 4 * 4;
+    if (SizeofResource(g_inst, r) < 40UL + (unsigned long)g_bstride * (unsigned long)g_bh)
+        return;
+    g_bd = p + 40;
+}
+
+static unsigned long texel(int x, int y)
+{
+    const unsigned char *t = g_bd + (g_bh - 1 - y) * g_bstride + x * 3;
+
+    return ((unsigned long)t[2] << 16) | ((unsigned long)t[1] << 8) | t[0];
+}
+
+static unsigned long lerp(unsigned long a, unsigned long b, int k)     /* k: 0..256 */
+{
+    unsigned long r = (((a >> 16) & 255) * (unsigned long)(256 - k) + ((b >> 16) & 255) * (unsigned long)k) >> 8;
+    unsigned long g = (((a >> 8) & 255) * (unsigned long)(256 - k) + ((b >> 8) & 255) * (unsigned long)k) >> 8;
+    unsigned long bl = ((a & 255) * (unsigned long)(256 - k) + (b & 255) * (unsigned long)k) >> 8;
 
     return (r << 16) | (g << 8) | bl;
 }
 
-/* A dim game-like picture: sky, horizon, floor and two walls. */
+/* The picture stretched to w x h. */
 static void backdrop(int w, int h)
 {
-    int x, y, horizon = h * 5 / 12;
+    int x, y;
 
+    if (!g_bd_tried)
+        find_backdrop();
+    if (g_bd == NULL || w > MAX_W) {
+        for (y = 0; y < h; y++)
+            for (x = 0; x < w; x++)
+                g_full[(unsigned long)y * (unsigned long)w + (unsigned long)x] = 0x304060UL;
+        return;
+    }
+    for (x = 0; x < w; x++) {
+        long s = (long)x * (g_bw - 1) * 256L / (w - 1 > 0 ? w - 1 : 1);
+
+        g_xs[x] = (int)(s >> 8) >= g_bw - 1 ? g_bw - 2 : (int)(s >> 8);
+        g_xf[x] = (int)(s - ((long)g_xs[x] << 8));
+        if (g_xf[x] > 256)
+            g_xf[x] = 256;
+    }
     for (y = 0; y < h; y++) {
-        unsigned long row = y < horizon ? mix(0x101C40UL, 0x3A5080UL, y, horizon)
-                                         : mix(0x40342AUL, 0x120E0AUL, y - horizon, h - horizon);
+        long s = (long)y * (g_bh - 1) * 256L / (h - 1 > 0 ? h - 1 : 1);
+        int y0 = (int)(s >> 8) >= g_bh - 1 ? g_bh - 2 : (int)(s >> 8);
+        int fy = (int)(s - ((long)y0 << 8));
 
+        if (fy > 256)
+            fy = 256;
         for (x = 0; x < w; x++) {
-            unsigned long c = row;
+            int x0 = g_xs[x];
+            unsigned long top = lerp(texel(x0, y0), texel(x0 + 1, y0), g_xf[x]);
+            unsigned long bottom = lerp(texel(x0, y0 + 1), texel(x0 + 1, y0 + 1), g_xf[x]);
 
-            if (y >= horizon && y < horizon + h / 10 && ((x / (w / 16 + 1)) & 1) == 0)
-                c = mix(c, 0x707070UL, 1, 3);   /* far wall */
-            if (x < w / 6 && y > h / 8 && y < h * 3 / 4)
-                c = mix(c, 0x806040UL, 2, 5);   /* near wall */
-            g_full[(unsigned long)y * (unsigned long)w + (unsigned long)x] = c;
+            g_full[(unsigned long)y * (unsigned long)w + (unsigned long)x] = lerp(top, bottom, fy);
         }
     }
 }
@@ -229,6 +289,12 @@ void pv_render(const cfg_t *c, int w, int h, int zoom, unsigned long *panel)
             int k = PV_W / rw < PV_H / rh ? PV_W / rw : PV_H / rh;
 
             k = k > 4 ? 4 : k;
+            if (zoom && PV_W / k <= w && PV_H / k <= h) {   /* the screen corner, filling the panel */
+                rw = PV_W / k;
+                rh = PV_H / k;
+                rx = (st.corner == VO_TOP_RIGHT || st.corner == VO_BOTTOM_RIGHT) ? w - rw : 0;
+                ry = (st.corner == VO_BOTTOM_LEFT || st.corner == VO_BOTTOM_RIGHT) ? h - rh : 0;
+            }
             dw = rw * k;
             dh = rh * k;
         } else if (rw * PV_H > rh * PV_W) {
