@@ -5,6 +5,10 @@
 #ifndef APP_H
 #define APP_H
 
+#ifndef VO_VERSION
+#define VO_VERSION "dev"
+#endif
+
 #include "vo.h"
 #include "vo_opts.h"
 #include "vo_lines.h"

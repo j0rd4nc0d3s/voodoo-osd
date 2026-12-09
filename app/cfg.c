@@ -23,13 +23,13 @@ int cfg_ini_ok(const char *path, const char **why)
 {
     char dir[MAX_PATH];
     const char *w = NULL;
-    unsigned n, i;
 
     if (path == NULL || !vo_path_is_safe_absolute(path)) {
         w = "not a plain X:\\folder\\glideovl.ini path";
     } else {
-        n = vo_strlen(path);
-        for (i = n; i > 0 && path[i - 1] != '\\'; i--)
+        unsigned i;
+
+        for (i = vo_strlen(path); i > 0 && path[i - 1] != '\\'; i--)
             ;
         if (!same_nocase(path + i, "glideovl.ini")) {
             w = "the file must be named glideovl.ini";
@@ -163,15 +163,17 @@ int cfg_dirty(const cfg_t *c)
 static void canonical(int id, const char *text, char *out, unsigned size)
 {
     const vo_opt *o = &vo_opts[id];
-    unsigned i;
-    int k;
 
     vo_strlcpy(out, size, text);
     if (o->type == VO_OT_CHOICE) {
+        int k;
+
         for (k = 0; k <= (int)o->max; k++)
             if (same_nocase(o->names[k], text))
                 vo_strlcpy(out, size, o->names[k]);
     } else if (o->type == VO_OT_KEY) {
+        unsigned i;
+
         if (same_nocase("none", text))
             vo_strlcpy(out, size, "none");
         else
@@ -182,6 +184,7 @@ static void canonical(int id, const char *text, char *out, unsigned size)
         vo_strlcpy(out, size, "auto");
     } else if (o->type == VO_OT_INT || o->type == VO_OT_BOOL || o->type == VO_OT_ALT) {
         unsigned long v = 0;
+        unsigned i;
 
         for (i = 0; text[i] >= '0' && text[i] <= '9' && i < 9; i++)
             v = v * 10UL + (unsigned long)(text[i] - '0');
@@ -210,9 +213,10 @@ long cfg_num(const cfg_t *c, int id)
     const vo_opt *o = &vo_opts[id];
     unsigned long v = 0;
     unsigned i;
-    int k;
 
     if (o->type == VO_OT_CHOICE) {
+        int k;
+
         for (k = 0; k <= (int)o->max; k++)
             if (same_nocase(o->names[k], c->cur[id]))
                 return k;
@@ -234,7 +238,7 @@ static void fail(char *err, unsigned size, const char *what, const char *key)
 
 int cfg_save(cfg_t *c, char *err, unsigned size)
 {
-    char bak[MAX_PATH], now[CFG_TEXT];
+    char now[CFG_TEXT];
     int i;
 
     err[0] = '\0';
@@ -247,6 +251,8 @@ int cfg_save(cfg_t *c, char *err, unsigned size)
     if (!cfg_dirty(c))
         return 1;
     if (!c->backed_up) {
+        char bak[MAX_PATH];
+
         vo_strlcpy(bak, sizeof bak, c->ini);
         vo_strlcat(bak, sizeof bak, ".bak");
         if (!CopyFileA(c->ini, bak, FALSE)) {

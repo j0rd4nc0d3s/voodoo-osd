@@ -180,7 +180,7 @@ void pv_render(const cfg_t *c, int w, int h, int zoom, unsigned long *panel)
     unsigned long keys[VO_LINES_MAX];
     vo_lines_in in;
     vo_style st;
-    int n, x, y;
+    int n;
     unsigned long i;
 
     for (i = 0; i < (unsigned long)PV_W * PV_H; i++)
@@ -200,7 +200,7 @@ void pv_render(const cfg_t *c, int w, int h, int zoom, unsigned long *panel)
     paint(&scene, w, h);
     through_gamma(w, h);
     {
-        int rx = 0, ry = 0, rw = w, rh = h, dw, dh, left, top, k;
+        int rx = 0, ry = 0, rw = w, rh = h, dw, dh, left, top, x, y;
 
         if (zoom) {                 /* the overlay and a margin around it, as large as fits */
             rx = scene.box.x0 - 6;
@@ -226,7 +226,8 @@ void pv_render(const cfg_t *c, int w, int h, int zoom, unsigned long *panel)
             }
         }
         if (rw <= PV_W && rh <= PV_H) {     /* whole pixels, enlarged by a whole number */
-            k = PV_W / rw < PV_H / rh ? PV_W / rw : PV_H / rh;
+            int k = PV_W / rw < PV_H / rh ? PV_W / rw : PV_H / rh;
+
             k = k > 4 ? 4 : k;
             dw = rw * k;
             dh = rh * k;

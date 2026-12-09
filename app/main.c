@@ -73,11 +73,12 @@ static void update_status(HWND dlg, const char *message)
 
 static int open_ini(HWND dlg, const char *path)
 {
-    char msg[300], why[160];
     const char *w;
     DWORD attr;
 
     if (!cfg_ini_ok(path, &w)) {
+        char msg[300];
+
         app_str(IDS_BAD_INI, msg, sizeof msg);
         vo_strlcat(msg, sizeof msg, w != NULL ? w : "");
         update_status(dlg, msg);
@@ -85,6 +86,8 @@ static int open_ini(HWND dlg, const char *path)
     }
     attr = GetFileAttributesA(path);
     if (attr == INVALID_FILE_ATTRIBUTES || (attr & FILE_ATTRIBUTE_DIRECTORY)) {
+        char why[160];
+
         app_str(IDS_NOT_FOUND, why, sizeof why);
         update_status(dlg, why);
         return 0;
