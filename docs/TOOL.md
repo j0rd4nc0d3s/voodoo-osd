@@ -23,6 +23,17 @@ Benchmark recording (key, buffer frames, files kept), the seconds left out of th
 - **Folders:** read-only boxes with Browse (the Windows folder dialog) and Default (empty: `voodoo-osd\Benchmarks` and `voodoo-osd\Screenshots` next to the DLL). A folder is accepted only if `vo_out_check` accepts it, the same code the proxy uses: local drive, no network or CD-ROM drive, no UNC, no `..`, no device names, not inside the Windows folders.
 - **Keys that clash:** if the A/B, recording or screenshot key is the same as another, the proxy switches one off; the page says so (`vo_opt_conflicts`, shared with the proxy).
 
+## Installing (engine; the Install tab comes next)
+
+- **What Install does** (`app/install.c`): `inst_plan_make` says, before anything is touched, what will happen to each file of a game folder: copy, update, keep, or blocked. `inst_apply` does it only if nothing is blocked; one problem means nothing at all is done.
+- **Our DLLs only:** a DLL is ours if its version resource says so (`ProductName` voodoo-osd and `InternalName` equal to its own file name). A DLL that is not ours, a text file with that name, or our `glide3x.dll` renamed to `glide2x.dll` blocks the plan; the user resolves it by hand.
+- **How a DLL is copied:** to `glide2x.dll.vo-new`, checked (ours, same version), then the old one is deleted only if it is still ours at that moment, then moved into place. Nothing is overwritten that was not checked.
+- **`glideovl.ini`:** an existing one is never overwritten. A new one is the template with `benchmarks_dir` and `screenshots_dir` pointing to `Benchmarks\<game>` and `Screenshots\<game>` under the tool's folder, `<game>` being the name of the game folder, made safe (never the `.exe` name).
+- **Folders:** the game folder must exist, be a plain local path and not be the Windows or system folder or inside them (`vo_out_check`); the tool's own folder is refused.
+- **Uninstall:** deletes our DLLs; `glideovl.ini` and `glideovl.log` only when asked; never the `voodoo-osd\` output folders.
+- **The list of installed folders** (`app/known.c`, `voodoo-osd.ini` next to the tool): every path is validated when loaded and again before use; folders that no longer exist are marked.
+- **Which Glide does a game use** (`app/pe.c`): reads the import tables of the `.exe` (and the delay-load tables) through a callback, with every offset checked against the file size; `tests/pe_test.c` runs it on damaged and randomly corrupted files under AddressSanitizer. It also looks for the text `glide2x` / `glide3x` in the file, to warn when a game loads Glide by name and has no import.
+
 ## Writing `glideovl.ini`
 
 - The file must be named `glideovl.ini`, in a plain local path outside the Windows and system folders.

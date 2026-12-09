@@ -129,7 +129,11 @@ pci 0002
 echo "== tool"
 tool=$out/tool
 rm -rf "$tool"
-mkdir -p "$tool"
+mkdir -p "$tool/pkg" "$tool/foreign" "$tool/exes"
+cp build/6r/glide2x.dll build/6r/glide3x.dll glideovl.ini "$tool/pkg/"   # what the release zip holds
+cp "$out/union/fakeglide.dll" "$tool/foreign/glide2x.dll"                # a DLL that is not ours
+cp "$out/union/fakegame.exe" "$tool/exes/fakegame2.exe"
+cp "$out/g3-union/fakegame.exe" "$tool/exes/fakegame3.exe"
 tools/check-version.sh build/6r/glide2x.dll glide2x dev >/dev/null
 status=0
 wine build/6r/voodoo-osd.exe /selftest "$(winepath -w "$tool")" || status=$?
