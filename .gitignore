@@ -32,3 +32,6 @@ Thumbs.db
 
 # Windows download marks
 *:Zone.Identifier
+
+# Raw screenshots (they are converted to JPEG for the README)
+img/*.bmp

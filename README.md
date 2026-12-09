@@ -34,9 +34,16 @@
 *(Resumen en español al final.)*
 
 <p align="center">
-  <img src="img/overlay.jpg" alt="The overlay in Unreal Gold: FPS, 1% and 0.1% lows, texture and frame buffer memory, Glide version and card, in the top left corner" width="100%">
+  <img src="img/overlay-unreal.jpg" alt="The overlay in Unreal Gold: FPS, 1% and 0.1% lows, texture and frame buffer memory, Glide version and card, in the top left corner" width="100%">
   <br>
   <i>Unreal Gold at 1024x768 on a Voodoo2 SLI pair, saved with the screenshot key and <code>include_overlay=1</code>. The lows show <code>--</code> during the first 20 seconds.</i>
+</p>
+
+<p align="center">
+  <img src="img/overlay-quake2.jpg" alt="Quake II with a minimal overlay in the top right corner: FPS, Glide version and card" width="49%">
+  <img src="img/overlay-croc.jpg" alt="Croc with every line of the overlay in the top left corner: FPS, lows, memory, resolution, RAM, Glide version and card" width="49%">
+  <br>
+  <i>Left: Quake II (800x600), with only the FPS and info lines, in the top right corner (<code>corner=tr</code>). Right: Croc (800x600) with every line on. Same Voodoo2 SLI pair, same screenshot key.</i>
 </p>
 
 ## Contents
