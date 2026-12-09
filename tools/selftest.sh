@@ -124,6 +124,35 @@ pci() {
 }
 pci 0002
 
+# The configuration tool: its own tests (comments kept, only changed keys written,
+# what the proxy reads is what was set) and the pictures of its preview.
+echo "== tool"
+tool=$out/tool
+rm -rf "$tool"
+mkdir -p "$tool"
+tools/check-version.sh build/6r/glide2x.dll glide2x dev >/dev/null
+status=0
+wine build/6r/voodoo-osd.exe /selftest "$(winepath -w "$tool")" || status=$?
+cat "$tool/selftest.txt" 2>/dev/null || true
+if [ "$status" -ne 0 ]; then
+    echo "error: voodoo-osd.exe /selftest failed (exit status $status)" >&2
+    exit 1
+fi
+# The preview must not change by accident: compare the pictures by checksum.
+(cd "$tool" && sha256sum preview-*.bmp) > "$tool/preview.sha256"
+if [ "$update" -eq 1 ]; then
+    cp "$tool/preview.sha256" "$ref/tool-preview.sha256"
+    echo "updated selftest/reference/tool-preview.sha256"
+elif ! cmp -s "$tool/preview.sha256" "$ref/tool-preview.sha256"; then
+    mkdir -p "$out/failed"
+    cp "$tool"/preview-*.bmp "$out/failed/" 2>/dev/null || true
+    echo "error: the preview pictures differ from selftest/reference/tool-preview.sha256" >&2
+    echo "(got: build/selftest/failed/preview-*.bmp; run with --update-reference if intended)" >&2
+    exit 1
+fi
+# What the tool wrote for the fake game, as lines for run_game.
+tool_ini=$(awk '/^\[/ { next } { sub(/\r$/, ""); printf "%s\\r\\n", $0 }' "$tool/game/glideovl.ini")
+
 failed=0
 fake=union
 fail() { echo "FAIL [$scenario]: $*" >&2; failed=1; }
@@ -249,6 +278,12 @@ for corner in tl tr bl br; do
 done
 
 # With background (blended by glide, stippled by lfb), far corner, color and margin.
+# The same picture from a glideovl.ini written by the tool.
+# shellcheck disable=SC2086
+run_game "tool-bg-glide-br" "$tool_ini" $timing FAKEGLIDE_CORNER=3
+drawn_with glide
+same_image "bg-glide-br-yellow.bmp"
+
 for renderer in glide lfb; do
     # shellcheck disable=SC2086
     run_game "bg-$renderer-br" \
