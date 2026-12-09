@@ -15,6 +15,14 @@ The tool does not have its own idea of what an option is or what the overlay loo
 | `src/output.c` (`vo_out_check`), `src/path.c` | validation of folders and paths |
 | `src/pci.c` | card detection (Install tab, later) |
 
+## The Capture tab
+
+Benchmark recording (key, buffer frames, files kept), the seconds left out of the statistics, screenshots (key, format, gamma, overlay in the picture) and the two output folders.
+
+- **Gamma:** "Auto" or a fixed value with a slider (1.0 to 3.0, steps of 0.1). The strip shows the 256 shades of the frame buffer above and the same shades after the card's gamma below, computed with `src/gamma.c`; with Auto it shows 1.3, what 3dfx drivers start with.
+- **Folders:** read-only boxes with Browse (the Windows folder dialog) and Default (empty: `voodoo-osd\Benchmarks` and `voodoo-osd\Screenshots` next to the DLL). A folder is accepted only if `vo_out_check` accepts it, the same code the proxy uses: local drive, no network or CD-ROM drive, no UNC, no `..`, no device names, not inside the Windows folders.
+- **Keys that clash:** if the A/B, recording or screenshot key is the same as another, the proxy switches one off; the page says so (`vo_opt_conflicts`, shared with the proxy).
+
 ## Writing `glideovl.ini`
 
 - The file must be named `glideovl.ini`, in a plain local path outside the Windows and system folders.

@@ -88,7 +88,7 @@ $(G3)/version.res: src/version.rc Makefile $(B)/version.stamp | $(G3)
 # ---- voodoo-osd.exe, the configuration tool (app/): shares some of src/ with the proxies ----
 GA := $(B)/app
 APP_SHARED := options lines card scene font gamma path str output log
-APP_OWN := main cfg page preview verinfo selftest
+APP_OWN := main cfg bind page capture preview verinfo selftest
 OBJSA := $(APP_SHARED:%=$(GA)/%.obj) $(APP_OWN:%=$(GA)/%.obj)
 CFLAGSA := $(CFLAGS) -i=app -i=third_party/glide2x/sst1
 APP_HEADERS := app/app.h app/res/resource.h $(HEADERS)
@@ -110,7 +110,7 @@ $(B)/voodoo-osd.exe: $(OBJSA) $(GA)/voodoo-osd.res Makefile
 	  echo "option resource=$(GA)/voodoo-osd.res"; \
 	  echo "libpath $(WATCOM)/lib386/nt"; \
 	  echo "libpath $(WATCOM)/lib386"; \
-	  echo "library kernel32, user32, gdi32, comctl32, comdlg32, version, advapi32"; \
+	  echo "library kernel32, user32, gdi32, comctl32, comdlg32, shell32, ole32, version, advapi32"; \
 	  for o in $(OBJSA); do echo "file $$o"; done; \
 	  echo "name $@"; } > $(GA)/voodoo-osd.lnk
 	$(LD) @$(GA)/voodoo-osd.lnk
