@@ -48,7 +48,7 @@ Choose the game's `.exe`: the tool reads its imports (and tells when a game load
 
 ## The preview
 
-`pv_render` builds the lines with the sample numbers of a Voodoo2 SLI pair, the rectangles with `vo_scene_build`, and paints them in a sample screen like the Glide renderer (half transparent black box, or shadow one pixel down and right; names, then values), then applies the gamma the card applies (1.3): the orange of the names looks brighter on a monitor than its value says. "Whole" shows the screen scaled down; "Overlay" shows the overlay and a margin as large as fits.
+`pv_render` builds the lines with the sample numbers of a Voodoo2 SLI pair, the rectangles with `vo_scene_build`, and paints them over a sample game picture (`app/res/backdrop.bmp`, stretched to the chosen resolution) like the Glide renderer (half transparent black box, or shadow one pixel down and right; names, then values), then applies the gamma the card applies (1.3): the orange of the names looks brighter on a monitor than its value says. "Overlay" (the default) shows the screen corner the overlay is in at the largest whole-number zoom that fits it, so the text is legible; "Whole" shows the screen scaled down.
 
 ## Tests
 

@@ -35,7 +35,7 @@ static const struct { int w, h; const char *name; } screens[] = {
 static cfg_t *g_cfg;
 static int g_busy;                      /* the controls are being set by the program */
 static int g_screen = 1;                /* index in screens[] */
-static int g_zoom;
+static int g_zoom = 1;                  /* the overlay at a readable size, not the whole screen */
 static unsigned long g_panel[PV_W * PV_H];
 static int g_panel_ok;
 

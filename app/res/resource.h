@@ -5,6 +5,7 @@
 #define IDD_INSTALL     103
 #define IDD_ABOUT       104
 #define IDI_APP         1
+#define IDB_BACKDROP    2
 
 #define IDC_INI_PATH    200
 #define IDC_BROWSE      201
