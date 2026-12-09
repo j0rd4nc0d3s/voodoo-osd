@@ -38,11 +38,11 @@ static int is_file(const char *path)
 int inst_folder_ok(const char *dir, const char **why)
 {
     const char *w;
-    DWORD a;
 
     w = dir == NULL ? "empty" : vo_out_check(dir);
     if (w == NULL) {
-        a = GetFileAttributesA(dir);
+        DWORD a = GetFileAttributesA(dir);
+
         if (a == INVALID_FILE_ATTRIBUTES || !(a & FILE_ATTRIBUTE_DIRECTORY))
             w = "the folder does not exist";
     }

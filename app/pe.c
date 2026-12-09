@@ -98,7 +98,6 @@ static int read_name(const image_t *im, unsigned long rva, char *name)
 static void walk(const image_t *im, unsigned long rva, unsigned long total, unsigned step,
                  unsigned name_at, pe_glide *out)
 {
-    unsigned long off;
     unsigned n;
 
     if (rva == 0 || total == 0)
@@ -106,7 +105,7 @@ static void walk(const image_t *im, unsigned long rva, unsigned long total, unsi
     for (n = 0; n < MAX_IMPORTS; n++) {
         unsigned char d[32];
         char name[NAME_ROOM];
-        unsigned long name_rva;
+        unsigned long name_rva, off;
 
         off = to_offset(im, rva + (unsigned long)n * step, step);
         if (off == 0 || !im->rd(im->ctx, off, d, step))
