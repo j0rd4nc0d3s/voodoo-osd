@@ -58,3 +58,20 @@ dist/           build output (git-ignored)
 5. Check the return value of every Win32 and Glide call. If the real DLL fails to load, fail safe without crashing the game.
 6. Compile with warnings as errors; `cppcheck` must be clean.
 7. Only the Win32 **ANSI** API available on Windows 98 (no `*W` functions that need Unicode support, no APIs introduced after Win98).
+
+## Security rules for the configuration tool (mandatory)
+
+`voodoo-osd.exe` is a normal program the user opens, changes things in and closes; nothing stays resident, and the proxies only ever read `glideovl.ini`. Rules 2, 3, 5, 6 and 7 above apply to it as well. In addition:
+
+1. **What it may write:** the `glideovl.ini` the user chose, its own `voodoo-osd.ini` next to the tool, the `.bak` of that INI, and our DLLs and `glideovl.ini` in a game folder the user chose. Nothing else.
+2. **What it may delete:** only `glide2x.dll` / `glide3x.dll` that carry our version resource (`ProductName` `voodoo-osd`), plus `glideovl.ini` and `glideovl.log` when the user confirms. Never the `voodoo-osd\` output folders: they hold the user's benchmarks and screenshots.
+3. **Never overwrite or delete a file that is not ours.** A DLL without our version resource makes the tool warn and stop; the user resolves it by hand. An existing `glideovl.ini` is never overwritten.
+4. **Never touch the Windows or system folders**, nor a game folder inside them, whatever name (long, short 8.3, other case) the path comes by.
+5. **No network code**, and no network, mapped-network, UNC or CD-ROM paths.
+6. **Every path is validated** with the same code as the DLL (`vo_path_is_safe_absolute`, `vo_out_check`): `X:\` form, printable ASCII, no `..`, no device names (`CON`, `NUL`, `COM1`...), no trailing dot or space, bounded length. Paths typed, browsed or read from a file are all treated as untrusted.
+7. **Paths read from `voodoo-osd.ini` are validated again on every load**, and again before each use. A stored path is a hint, never a permission.
+8. **The settings file must be named `glideovl.ini`.** The tool refuses to open for writing any other name.
+9. **INI values are validated against the option table before writing** (`src/options.c`), and only changed keys are written, with `WritePrivateProfileStringA`. The first write of a session makes a `.bak`.
+10. **Parsing the game's `.exe`** (imports) is bounded: every offset and size is checked against the file size, and the amount read is capped.
+11. **Output folders live under the tool's own folder** (`Benchmarks\<game>`, `Screenshots\<game>`), where `<game>` is the sanitised name of the game folder, never the `.exe` name. The tool writes the full paths into the game's INI; the DLL validates them again.
+12. **Opening things** (`ShellExecuteA`) is limited to `glideovl.log` and the validated output folders.

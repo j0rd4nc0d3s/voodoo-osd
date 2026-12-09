@@ -31,6 +31,7 @@ The DLL is loaded **inside the process of a game**, so anything that lets an att
 - Parsing of `glideovl.ini`: unbounded lengths, invalid ranges, malicious paths.
 - Log file handling (unbounded growth, writing outside the DLL folder).
 - File writes: the proxy writes only the log (next to the DLL) and into the validated `benchmarks_dir` and `screenshots_dir`. Writing anywhere else, getting a network or Windows folder accepted, or overwriting an existing file is a vulnerability.
+- The configuration tool (`voodoo-osd.exe`, when released): it must write only the chosen `glideovl.ini`, its own `voodoo-osd.ini` and our DLLs and `glideovl.ini` in a folder the user chose, and delete only files that carry our version resource (plus `glideovl.ini` and `glideovl.log` on confirmation). Overwriting or deleting any other file, touching the Windows or system folders, accepting a network, UNC or CD-ROM path, following a path from `voodoo-osd.ini` without validating it again, or reading outside the bounds of a game `.exe` it parses is a vulnerability. The tool has no network code.
 - Integrity of release artifacts (checksums, attestations, workflow supply chain).
 
 Out of scope: bugs in games, in the real 3dfx driver, or in Windows 98 itself; and attacks that already require write access to the game folder, since that already allows replacing the DLL directly.
