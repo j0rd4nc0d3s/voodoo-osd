@@ -11,9 +11,12 @@
 #include "vo_shot.h"
 #include "vo_image.h"
 #include "vo_opts.h"
+#include "vo_lines.h"
 
-#define MAX_LINES 10           /* every line that exists, plus the indicator */
+#define MAX_LINES VO_LINES_MAX
 #define LINE_CHARS VO_LINE_CHARS
+
+typedef char lines_match_scene[VO_LINES_CHARS == VO_LINE_CHARS && VO_LINES_TMUS == VO_TMUS ? 1 : -1];
 #define UPDATE_MS 500UL
 #define MAX_LOCK_FAILURES 3
 
@@ -102,67 +105,6 @@ static struct {
     win_t win[VO_BOARDS];
 } g;
 
-static unsigned long bytes_to_tenths_mb(unsigned long b)
-{
-    return (b / 1024UL * 10UL + 512UL) / 1024UL; /* rounded, no overflow for < 400 MB */
-}
-
-/* ---- statistics text ---- */
-
-/* The bits of 'len' characters (below 32) starting at 'from'. */
-static unsigned long name_bits(unsigned from, unsigned len)
-{
-    return from + len < 32U ? ((1UL << len) - 1UL) << from : 0;
-}
-
-static void add_line(win_t *v, const char *s, unsigned long names)
-{
-    if (v->nlines < MAX_LINES) {
-        v->keys[v->nlines] = names;
-        vo_strlcpy(v->line[v->nlines++], LINE_CHARS, s);
-    }
-}
-
-/* "LABEL  value": the label in a column of 7, the value right aligned in 6, so
- * the numbers line up. Spaces cost nothing to draw. */
-static void add_pair(win_t *v, const char *label, const char *value, const char *unit)
-{
-    char t[LINE_CHARS];
-    unsigned n;
-
-    vo_strlcpy(t, sizeof t, label);
-    for (n = vo_strlen(t); n < 7; n++)
-        vo_strlcat(t, sizeof t, " ");
-    for (n = vo_strlen(value); n < 6; n++)
-        vo_strlcat(t, sizeof t, " ");
-    vo_strlcat(t, sizeof t, value);
-    vo_strlcat(t, sizeof t, unit);
-    add_line(v, t, name_bits(0, vo_strlen(label)));
-}
-
-static void add_value(win_t *v, const char *label, unsigned long value, int decimals,
-                      const char *unit)
-{
-    char num[16];
-
-    num[0] = '\0';
-    vo_cat_dec(num, sizeof num, value, decimals);
-    add_pair(v, label, num, unit);
-}
-
-/* "1024X768 75HZ" into an empty string */
-static void cat_mode(char *d, unsigned size, const win_t *v)
-{
-    vo_cat_dec(d, size, v->w, 0);
-    vo_strlcat(d, size, "X");
-    vo_cat_dec(d, size, v->h, 0);
-    if (v->refresh_hz > 0) {
-        vo_strlcat(d, size, " ");
-        vo_cat_dec(d, size, (unsigned long)v->refresh_hz, 0);
-        vo_strlcat(d, size, "HZ");
-    }
-}
-
 static void build_scene(win_t *v)
 {
     vo_scene_build(&v->scene, v->line, v->keys, v->nlines, &g.style, (int)v->w, (int)v->h);
@@ -170,89 +112,35 @@ static void build_scene(win_t *v)
 
 static void build_lines(win_t *v)
 {
-    const vo_card *c = &v->card;
-    char t[LINE_CHARS];
+    vo_lines_in in;
+    int i;
 
-    v->nlines = 0;
-    if (g.status[0] != '\0')
-        add_line(v, g.status, name_bits(0, vo_strlen(g.status)));
-    if (!g.visible) {          /* hidden: only the recording indicator */
-        build_scene(v);
-        return;
-    }
-    if (g.show_fps)
-        add_value(v, "FPS", v->fps10, 1, "");
-    if (g.show_frame)
-        add_value(v, "FRAME", v->frame100, 2, " MS");
-    if (g.show_stats && g.hires) {     /* "--" until the skipped time is over */
-        if (g.session.frames != 0) {
-            add_value(v, "1% LOW", vo_stats_low10(&g.session, 100UL), 1, "");
-            add_value(v, "0.1%", vo_stats_low10(&g.session, 1000UL), 1, "");
-        } else {
-            add_pair(v, "1% LOW", "--", "");
-            add_pair(v, "0.1%", "--", "");
-        }
-    }
-    if (g.show_res && v->w != 0 && v->h != 0) {
-        t[0] = '\0';
-        cat_mode(t, sizeof t, v);
-        add_line(v, t, 0);
-    }
-    if (g.show_mem) {
-        int fb = c->fb_mb, tex = c->tex_mb, i;
-        unsigned long names = name_bits(0, 3);
-        /* in SLI each board renders alternate scan lines: half of the buffers each */
-        unsigned long fb_used = c->sli ? (v->fb_used + 1UL) / 2UL : v->fb_used;
-
-        vo_strlcpy(t, sizeof t, "MEM ");
-        if (tex > 0 && c->tmus > 1 && c->tmus <= VO_TMUS) {   /* used/total of each TMU */
-            for (i = 0; i < c->tmus; i++) {
-                if (i != 0)
-                    vo_strlcat(t, sizeof t, " ");
-                vo_cat_dec(t, sizeof t, bytes_to_tenths_mb(vo_tex_used(&v->tex[i])), 1);
-                vo_strlcat(t, sizeof t, "/");
-                vo_cat_dec(t, sizeof t, (unsigned long)(tex / c->tmus), 0);
-            }
-        } else {
-            unsigned long used = 0;
-
-            for (i = 0; i < VO_TMUS; i++)
-                used += vo_tex_used(&v->tex[i]);
-            vo_cat_dec(t, sizeof t, bytes_to_tenths_mb(used), 1);
-            if (tex > 0) {
-                vo_strlcat(t, sizeof t, "/");
-                vo_cat_dec(t, sizeof t, (unsigned long)tex, 0);
-            }
-        }
-        vo_strlcat(t, sizeof t, "MB");
-        if (v->fb_used > 0 || fb > 0) {
-            names |= name_bits(vo_strlen(t) + 1U, 2);
-            vo_strlcat(t, sizeof t, " FB ");
-            vo_cat_dec(t, sizeof t, bytes_to_tenths_mb(fb_used), 1);
-            if (fb > 0) {
-                vo_strlcat(t, sizeof t, "/");
-                vo_cat_dec(t, sizeof t, (unsigned long)fb, 0);
-            }
-            vo_strlcat(t, sizeof t, "MB");
-        }
-        add_line(v, t, names);
-    }
-    if (g.show_ram && g.ram_total_mb != 0) {
-        vo_strlcpy(t, sizeof t, "RAM ");
-        vo_cat_dec(t, sizeof t, g.ram_used_mb, 0);
-        vo_strlcat(t, sizeof t, "/");
-        vo_cat_dec(t, sizeof t, g.ram_total_mb, 0);
-        vo_strlcat(t, sizeof t, "MB");
-        add_line(v, t, name_bits(0, 3));
-    }
-    if (g.show_info) {
-        vo_strlcpy(t, sizeof t, "GLIDE ");
-        vo_strlcat(t, sizeof t, g.version[0] != '\0' ? g.version : "?");
-        add_line(v, t, name_bits(0, 5));
-        vo_card_line(c, t, sizeof t);
-        if (t[0] != '\0')
-            add_line(v, t, 0);
-    }
+    in.status = g.status;
+    in.visible = g.visible;
+    in.show_fps = g.show_fps;
+    in.show_frame = g.show_frame;
+    in.show_stats = g.show_stats;
+    in.hires = g.hires;
+    in.show_res = g.show_res;
+    in.show_mem = g.show_mem;
+    in.show_ram = g.show_ram;
+    in.show_info = g.show_info;
+    in.fps10 = v->fps10;
+    in.frame100 = v->frame100;
+    in.have_session = g.session.frames != 0;
+    in.low1_10 = in.have_session ? vo_stats_low10(&g.session, 100UL) : 0;
+    in.low01_10 = in.have_session ? vo_stats_low10(&g.session, 1000UL) : 0;
+    in.width = v->w;
+    in.height = v->h;
+    in.refresh_hz = v->refresh_hz;
+    in.card = v->card;
+    in.fb_used = v->fb_used;
+    for (i = 0; i < VO_LINES_TMUS; i++)
+        in.tex_used[i] = vo_tex_used(&v->tex[i]);
+    in.ram_used_mb = g.ram_used_mb;
+    in.ram_total_mb = g.ram_total_mb;
+    in.version = g.version;
+    v->nlines = vo_lines_build(v->line, v->keys, MAX_LINES, &in);
     build_scene(v);
 }
 
@@ -434,7 +322,7 @@ static void bench_info(const win_t *v, vo_bench_info *i)
 #endif
     vo_card_line(&v->card, i->card, sizeof i->card);
     i->mode[0] = '\0';
-    cat_mode(i->mode, sizeof i->mode, v);
+    vo_lines_mode(i->mode, sizeof i->mode, v->w, v->h, v->refresh_hz);
     vo_strlcpy(i->cpu, sizeof i->cpu, vo_cpu_model());
     if (vo_cpu_mhz() != 0) {
         vo_strlcat(i->cpu, sizeof i->cpu, ", about ");

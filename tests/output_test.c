@@ -167,6 +167,43 @@ int main(void)
     CHECK(!strcmp(vo_out_dir(VO_OUT_SCREENSHOTS), "D:\\My Shots"));
     CHECK(find("D:\\bench\\3dfx") >= 0 && find("D:\\My Shots") >= 0);
 
+    /* vo_out_check: the same verdicts, and nothing is created */
+    {
+        int before;
+        static const char *const bad[] = {
+            "shots", "D:", "D:\\", "\\\\server\\share\\x", "D:\\a\\..\\b", "D:\\a\\CON",
+            "D:\\a\\nul.txt", "D:\\a.", "D:\\a \\b", "D:\\a\\b|c", "C:\\WINDOWS\\x",
+            "c:\\windows", "C:\\WINDOWS\\SYSTEM\\y", "C:\\WINDOW~1\\z", "C:\\GAMES\\Q\\file.txt\\x", ""
+        };
+
+        reset();
+        add("C:\\GAMES\\Q\\file.txt", 0);
+        before = nfs;
+        for (i = 0; i < (int)(sizeof bad / sizeof bad[0]); i++)
+            if (vo_out_check(bad[i]) == NULL) {
+                printf("FAIL: vo_out_check accepted '%s'\n", bad[i]);
+                failures++;
+            }
+        CHECK(vo_out_check("D:\\bench\\3dfx") == NULL);       /* missing levels are fine */
+        CHECK(vo_out_check("C:\\GAMES\\Q\\voodoo-osd") == NULL);
+        CHECK(vo_out_check("D:\\My Shots") == NULL);
+        CHECK(nfs == before);
+        drive_type = DRIVE_REMOTE;
+        CHECK(vo_out_check("D:\\bench") != NULL);
+        drive_type = DRIVE_CDROM;
+        CHECK(vo_out_check("D:\\bench") != NULL);
+        drive_type = DRIVE_FIXED;
+        memset(big, 'a', sizeof big - 1);
+        big[sizeof big - 1] = '\0';
+        memcpy(big, "D:\\", 3);
+        CHECK(vo_out_check(big) != NULL);
+        big[179] = '\0';
+        CHECK(vo_out_check(big) == NULL);
+        big[180] = '\0';
+        big[179] = 'a';
+        CHECK(vo_out_check(big) != NULL);
+        CHECK(vo_out_check(NULL) != NULL);
+    }
     rejected("shots");
     rejected("\\shots");
     rejected("D:shots");

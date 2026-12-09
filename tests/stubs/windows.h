@@ -53,6 +53,7 @@ typedef void (*FARPROC)(void);
 #define ERROR_ALREADY_EXISTS 183U
 #define DRIVE_FIXED 3
 #define DRIVE_REMOTE 4
+#define DRIVE_CDROM 5
 #define SEM_FAILCRITICALERRORS 1U
 #define WINAPI
 UINT SetErrorMode(UINT);

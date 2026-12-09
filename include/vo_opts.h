@@ -68,7 +68,9 @@ unsigned long vo_opt_gamma(const char *ini);
 int vo_opt_key_parse(const char *text);
 
 /* 1 = writing 'text' as the value gives exactly that value when the proxy reads
- * it (and not a default). The configuration tool checks with this before writing. */
+ * it (and not a default). The configuration tool checks with this before writing.
+ * For a DIR option this checks the form of the path only: the tool also calls
+ * vo_out_check (src/output.c), which looks at the drive and the folders. */
 int vo_opt_valid(int id, const char *text);
 
 /* 0xRRGGBB of the color of the values (index of "color") and of the names

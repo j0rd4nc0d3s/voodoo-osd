@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- A `benchmarks_dir` or `screenshots_dir` on a CD-ROM drive is refused when the folder is chosen (it was refused later, as not writable): the default folder is used and `glideovl.log` says why.
+
 ## [0.3.0] - 2026-12-09
 
 Benchmark recording, screenshots, 1% and 0.1% lows and a new default screen. Tested on real hardware only on Windows 98 SE with a Voodoo2 SLI pair and `glide2x.dll`; `glide3x.dll`, the other cards, 32 bpp and FSAA only against a fake Glide or not at all.
