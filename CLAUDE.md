@@ -35,7 +35,7 @@ exports/        export names per card family
 include/        project headers
 selftest/       fake glide2x/glide3x DLLs + test game, run by tools/selftest.sh under Wine
 tools/          scripts (fetch headers, export comparison, ...)
-docs/           project docs (HARDWARE.md, RELEASING.md)
+docs/           project docs (HARDWARE.md, RELEASING.md); docs/translations/GLOSSARY.md for the README translations (README.xx.md are in the root)
 third_party/    downloaded headers (git-ignored)
 ref/            reference files such as the real glide2x.dll and exports.txt (git-ignored)
 dist/           build output (git-ignored)
@@ -47,6 +47,7 @@ dist/           build output (git-ignored)
 - `main` is protected by a ruleset: **never push to main**. Work on a branch and open a PR.
 - PRs are squash-merged. Use Conventional Commits (`feat:`, `fix:`, `docs:`, `ci:`, `chore:`, ...).
 - Keep commits small. Update `CHANGELOG.md` (`[Unreleased]`) for user-visible changes.
+- **Translations:** `README.md` (English) is the reference. `README.es.md`, `README.fr.md`, `README.de.md`, `README.it.md` and `README.nl.md` translate it, with the terms of `docs/translations/GLOSSARY.md`. A PR that changes `README.md` updates the five translations too, or says in the PR description which ones are still pending.
 - Releases: see `docs/RELEASING.md`. Tags are never reused (releases are immutable).
 - GitHub Actions: pin by full commit SHA with a version comment; `permissions: {}` at top level and minimal per job; `persist-credentials: false`; no `pull_request_target`; never interpolate `${{ github.event.* }}` in `run:` (pass it through `env`). Run `actionlint` and `zizmor` before pushing workflow changes.
 

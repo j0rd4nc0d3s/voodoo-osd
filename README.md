@@ -1,3 +1,5 @@
+<p align="center"><a href="README.md">English</a> · <a href="README.es.md">Español</a> · <a href="README.fr.md">Français</a> · <a href="README.de.md">Deutsch</a> · <a href="README.it.md">Italiano</a> · <a href="README.nl.md">Nederlands</a></p>
+
 <h1 align="center">
   <img src="img/header.jpg" alt="voodoo-osd: on-screen stats overlay for 3dfx Glide games on Windows 9x" width="100%">
 </h1>
@@ -31,8 +33,6 @@
 
 > **Status: 1.0.** The latest version is on the [Releases page](https://github.com/j0rd4nc0d3s/voodoo-osd/releases). Real hardware testing covers Windows 98 SE with a Voodoo2 12 MB SLI pair and `glide2x.dll`, with six games; see [Compatibility](#compatibility). The configuration tool has been used on Windows 98 SE with those games, and it opens on Windows 11; Windows 95, ME, 2000 and XP are not tested. `glide3x.dll` and the other card families have only been tested against a fake Glide; see [Supported cards](#supported-cards). Results with other games and cards are welcome.
 
-*(Resumen en español al final.)*
-
 <p align="center">
   <img src="img/overlay-unreal.jpg" alt="The overlay in Unreal Gold: FPS, 1% and 0.1% lows, texture and frame buffer memory, Glide version and card, in the top left corner" width="100%">
   <br>
@@ -48,7 +48,7 @@
 
 ## Contents
 
-[Features](#features) · [Cards](#supported-cards) · [Install](#installation) · [Configuration tool](#configuration-tool) · [Using it](#using-it) · [Performance](#performance-impact) · [Statistics](#session-statistics) · [Benchmarks](#benchmark-recording) · [Screenshots](#screenshots-and-gamma) · [Drawing](#how-the-overlay-is-drawn) · [Cost](#measuring-the-overlays-cost) · [Configuration](#configuration-glideovlini) · [Verify a download](#verifying-a-download) · [Compatibility](#compatibility) · [Building](#building) · [Security](#security) · [Español](#resumen-en-español)
+[Features](#features) · [Cards](#supported-cards) · [Install](#installation) · [Configuration tool](#configuration-tool) · [Using it](#using-it) · [Performance](#performance-impact) · [Statistics](#session-statistics) · [Benchmarks](#benchmark-recording) · [Screenshots](#screenshots-and-gamma) · [Drawing](#how-the-overlay-is-drawn) · [Cost](#measuring-the-overlays-cost) · [Configuration](#configuration-glideovlini) · [Verify a download](#verifying-a-download) · [Compatibility](#compatibility) · [Building](#building) · [Security](#security)
 
 ## Features
 
@@ -394,17 +394,3 @@ The DLL lives inside the process of a game, so it is written defensively (bounde
 [MIT](LICENSE). Third-party notices: [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
 
 *3dfx, Voodoo and Glide are trademarks of their respective owners. This is an independent, unofficial project, not affiliated with or endorsed by them; the names are used only to say which hardware and API it works with.*
-
----
-
-## Resumen en español
-
-`voodoo-osd` son dos DLL proxy (`glide2x.dll` y `glide3x.dll`) para Windows 9x/ME que muestran un overlay con FPS, 1 % y 0,1 % low, memoria de texturas y de framebuffer, versión de Glide y tarjeta (de Voodoo a Voodoo5, memoria, SLI o número de chips), y opcionalmente tiempo de frame, resolución y RAM, en juegos con Glide 2.x o 3.x. Solo la Voodoo2 SLI con Glide 2.x está probada en hardware real. También graba benchmarks y guarda capturas. **Estado: 1.0; la última versión está en la [página de Releases](https://github.com/j0rd4nc0d3s/voodoo-osd/releases).**
-
-- **Herramienta de configuración:** `voodoo-osd.exe` (en el mismo zip) se abre, se configura y se cierra; no queda nada residente. Tiene un desplegable de perfiles, uno por juego (como dgVoodoo), que muestra qué DLL tiene instalada cada uno y carga el `glideovl.ini` propio de ese juego; la lista se guarda en `voodoo-osd.ini` junto a la herramienta. Instala los proxies en la carpeta de un juego (lee el `.exe` para saber si usa `glide2x.dll` o `glide3x.dll`, y muestra qué hará con cada fichero antes de pulsar *Install*), edita `glideovl.ini` con una vista previa del overlay y guarda benchmarks y capturas en carpetas por juego dentro de su propia carpeta. Nunca sobrescribe ni borra un fichero que no sea suyo (comprueba el recurso de versión de las DLL) y nunca toca `C:\WINDOWS\SYSTEM`. Está escrita para Windows 95/98/ME/2000/XP (solo API Win32 ANSI de Windows 95; probada en Windows 98 SE, donde se usó para preparar los juegos de la tabla de compatibilidad, y abre en Windows 11; el resto de versiones no están probadas) y no usa red.
-- **Instalación:** con la herramienta (pestaña *Install*: elige el `.exe` del juego y pulsa *Install*), o a mano: copia `glideovl.ini` y la DLL que use el juego (`glide2x.dll` o `glide3x.dll`; si no lo sabes, las dos) a la carpeta del juego, junto al `.exe`. **Nunca** sustituyas las DLL de `C:\WINDOWS\SYSTEM`. Si el juego ya trae su propia `glide2x.dll`, la herramienta se detiene y te lo dice: apártala a mano antes.
-- **Uso:** **Alt + R** muestra u oculta el overlay, **Alt + F11** graba un benchmark, **Alt + F1** guarda una captura (con la corrección de gamma de la tarjeta) y **Shift + 1** compara con y sin dibujarlo (el coste queda en `glideovl.log`). Todo se configura con la herramienta o en `glideovl.ini` (qué líneas, tamaño, esquina, color y fondo del texto, el método de dibujado, la tecla, o `enabled=0` para desactivarlo).
-- **Carpetas de salida:** `[output] benchmarks_dir` y `screenshots_dir` (por defecto, dentro de `voodoo-osd\` junto a la DLL; si instalas con la herramienta, `Benchmarks\<juego>` y `Screenshots\<juego>` junto a `voodoo-osd.exe`, así no hay carpetas sueltas por todos los juegos). Rutas completas en un disco local; si no son válidas se usan las de por defecto y `glideovl.log` dice por qué.
-- **Desinstalación:** con la herramienta (pestaña *Install*, *Uninstall*; pregunta antes de borrar `glideovl.ini` y `glideovl.log`, y no toca tus benchmarks ni capturas) o a mano: borra esos ficheros (y `glideovl.log` y la carpeta `voodoo-osd`) de la carpeta del juego.
-- **Rendimiento:** dibujar el overlay tiene un coste que crece con el texto. En el [equipo de prueba](#performance-impact) (Voodoo2 SLI; Unreal Gold y Driver), con la pantalla por defecto, unos 0,6 a 0,7 ms por frame (3 a 4 %). Activar más líneas cuesta más, y para no pagar nada puedes ocultarlo con **Alt + R**.
-- **Verificación:** `sha256sum -c SHA256SUMS` y `gh attestation verify <zip> --repo j0rd4nc0d3s/voodoo-osd`. Descarga solo desde la página de Releases: una DLL proxy puede dar falsos positivos en el antivirus, y la verificación es la forma de comprobar que el fichero es el legítimo.
