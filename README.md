@@ -29,7 +29,7 @@
   <img alt="Signed build provenance and immutable releases" src="https://img.shields.io/badge/releases-attested%20%2B%20immutable-2ea44f">
 </p>
 
-> **Status: work in progress.** The latest version is on the [Releases page](https://github.com/j0rd4nc0d3s/voodoo-osd/releases). Real hardware testing covers Windows 98 SE with a Voodoo2 12 MB SLI pair and `glide2x.dll`; see [Compatibility](#compatibility). `glide3x.dll` and the other card families have only been tested against a fake Glide; see [Supported cards](#supported-cards). Results with other games and cards are welcome.
+> **Status: work in progress.** The latest version is on the [Releases page](https://github.com/j0rd4nc0d3s/voodoo-osd/releases). Real hardware testing covers Windows 98 SE with a Voodoo2 12 MB SLI pair and `glide2x.dll`; see [Compatibility](#compatibility). `glide3x.dll` and the other card families have only been tested against a fake Glide; see [Supported cards](#supported-cards). The configuration tool has only been run under Wine and automated tests so far. Results with other games and cards are welcome.
 
 *(Resumen en español al final.)*
 
@@ -41,11 +41,12 @@
 
 ## Contents
 
-[Features](#features) · [Cards](#supported-cards) · [Install](#installation) · [Using it](#using-it) · [Performance](#performance-impact) · [Statistics](#session-statistics) · [Benchmarks](#benchmark-recording) · [Screenshots](#screenshots-and-gamma) · [Drawing](#how-the-overlay-is-drawn) · [Cost](#measuring-the-overlays-cost) · [Configuration](#configuration-glideovlini) · [Verify a download](#verifying-a-download) · [Compatibility](#compatibility) · [Building](#building) · [Security](#security) · [Español](#resumen-en-español)
+[Features](#features) · [Cards](#supported-cards) · [Install](#installation) · [Configuration tool](#configuration-tool) · [Using it](#using-it) · [Performance](#performance-impact) · [Statistics](#session-statistics) · [Benchmarks](#benchmark-recording) · [Screenshots](#screenshots-and-gamma) · [Drawing](#how-the-overlay-is-drawn) · [Cost](#measuring-the-overlays-cost) · [Configuration](#configuration-glideovlini) · [Verify a download](#verifying-a-download) · [Compatibility](#compatibility) · [Building](#building) · [Security](#security) · [Español](#resumen-en-español)
 
 ## Features
 
 - **Small:** proxies that forward every Glide call to the real DLL and draw 5×7 bitmap text in a corner of the screen just before each buffer swap, with Glide's own triangles. No C runtime, no FPU instructions in the proxy, no textures, and no frame-buffer lock for the overlay. Drawing has a [measured cost](#performance-impact).
+- **Configuration tool:** `voodoo-osd.exe` installs the proxies in a game folder and edits `glideovl.ini` with a live preview of the overlay. Classic Win32 window, no installer, nothing stays running. See [below](#configuration-tool).
 - **Safe by design:** loads the real Glide DLL only by absolute path, never touches the network, writes only its size-limited log next to the DLL and its own files in the [output folders](#output-folders), validates every value of its INI, and if anything it needs is missing it falls back to a pure pass-through.
 - **What it shows:** FPS, 1% and 0.1% lows, texture and frame-buffer memory, real Glide version, card with its memory, SLI state or chip count and the board in use. Optionally frame time, resolution and system RAM.
 - **Benchmarks:** a key records every frame time to a Fraps style CSV with a text summary.
@@ -90,18 +91,45 @@ Glide 1.x (`glide.dll`) is not supported. Details, special cases (32 bpp, FSAA, 
 ## Installation
 
 1. Download the release zip and **verify it** (see [below](#verifying-a-download)).
-2. Copy `glideovl.ini` into the **game's own folder**, next to the game's `.exe` (for some games that is a `System` subfolder, e.g. Unreal Gold), plus the DLL the game uses:
+2. Install it **with the [configuration tool](#configuration-tool)** (recommended) or **by hand**:
+
+   **With the tool.** Unzip the whole folder somewhere of your own, for example `C:\Software\voodoo-osd` (not `C:\WINDOWS`), open `voodoo-osd.exe`, go to the *Install* tab, choose the game's `.exe` and press *Install*. The tool reads which Glide DLL the game uses, shows what it will do to each file before you press the button, and copies `glide2x.dll` and/or `glide3x.dll` and a `glideovl.ini` to the game folder.
+
+   **By hand.** Copy `glideovl.ini` into the **game's own folder**, next to the game's `.exe` (for some games that is a `System` subfolder, e.g. Unreal Gold), plus the DLL the game uses:
    - `glide2x.dll` for Glide 2.x games (most Glide games);
    - `glide3x.dll` for Glide 3.x games.
 
    If you do not know which, copy both: the one the game does not load does nothing.
-3. Start the game. The overlay appears in the top-left corner (see `corner` [below](#configuration-glideovlini)). `glideovl.log` says which API is active (`api: glide2x` or `api: glide3x`).
+3. Start the game. The overlay appears in the corner you chose (top left by default; see `corner` [below](#configuration-glideovlini)). `glideovl.log` says which API is active (`api: glide2x` or `api: glide3x`).
 
-> **Never replace the DLLs in `C:\WINDOWS\SYSTEM`.** Those are the real driver runtime, and the proxies need them. Only ever place the proxies in the game folder.
+> **Never replace the DLLs in `C:\WINDOWS\SYSTEM`.** Those are the real driver runtime, and the proxies need them. Only ever place the proxies in the game folder. The tool refuses to.
+
+> **A game that already has its own `glide2x.dll` in its folder** (some do): the tool stops and tells you, because that file is not voodoo-osd and it never replaces or deletes a file that is not its own. Move the game's DLL away by hand first; then point `real_dll` (or `real_dll3`) in `glideovl.ini` to it if you want the proxy to use that one instead of the one in `C:\WINDOWS\SYSTEM`.
 
 ### Uninstallation
 
-Delete `glide2x.dll`, `glide3x.dll`, `glideovl.ini`, `glideovl.log` and the `voodoo-osd` folder from the game folder (and your own [output folders](#output-folders), if you set any). Nothing else is modified.
+With the tool: *Install* tab, *Uninstall* (it asks before deleting `glideovl.ini` and `glideovl.log`, and never touches your benchmarks and screenshots). By hand: delete `glide2x.dll`, `glide3x.dll`, `glideovl.ini`, `glideovl.log` and the `voodoo-osd` folder from the game folder (and your own [output folders](#output-folders), if you set any). Nothing else is modified.
+
+## Configuration tool
+
+<p align="center">
+  <img src="img/tool-overlay.png" alt="voodoo-osd.exe, Overlay tab: the options on the left and a live preview of the overlay on the right" width="49%">
+  <img src="img/tool-capture.png" alt="voodoo-osd.exe, Capture tab: benchmark recording, screenshots with a gamma sample, and the folders" width="49%">
+  <br>
+  <i>The Overlay and Capture tabs (running under Wine; the window is about 600x430 pixels and has the classic Windows look).</i>
+</p>
+
+`voodoo-osd.exe` is a normal program: copy it next to the DLLs, open it, change things, close it. **Nothing stays running**, and the proxies still read only `glideovl.ini`. It needs no installer, no other files and no network; it is written for Windows 95, 98, ME, 2000 and XP (only the Win32 ANSI functions of Windows 95; **so far it has only been run under Wine and automated tests, not on real Windows**) and fits a 640x480 screen; everything can be done with the keyboard.
+
+- **Settings file** (top): the `glideovl.ini` being edited. It opens the one next to the tool (the template for new games); *Browse* picks the one in a game folder. Only a file named `glideovl.ini` can be edited.
+- **Overlay:** enabled, start visible, renderer, size, corner, margin, colors, background, the show/hide and A/B keys and the lines to show, with a **live preview** drawn by the same code that draws the overlay in the game, with realistic sample numbers, at 640x480, 800x600, 1024x768...
+- **Capture:** benchmark recording (key, buffer, files kept), statistics left out at the start, screenshots (key, format, gamma automatic or fixed with a slider and a strip showing the frame buffer before and after the gamma) and the folders where benchmarks and screenshots go. A folder is checked with the proxy's own rules (local drive; no network, CD-ROM, `..`, device names or Windows folders).
+- **Install:** the game's `.exe` tells which DLL it uses; a table shows what *Install* will do to each file before you press it (copy, replace an older voodoo-osd DLL, keep, or blocked); *Uninstall*; the games it installed in; the 3dfx cards found in the system; advanced settings (`log`, `real_dll`, `real_dll3`) and buttons to open `glideovl.log` and the output folders.
+- **About:** version, license, notices and the address of this project.
+
+**Benchmarks and screenshots, one folder per game.** When the tool installs a game it writes the full paths `benchmarks_dir` and `screenshots_dir` into that game's `glideovl.ini`: `Benchmarks\<game>` and `Screenshots\<game>` under the tool's own folder (`<game>` is the name of the game's folder). Everything you record ends up in one place, organised by game, instead of in many `voodoo-osd` folders. If you move the tool, edit the paths on the *Capture* tab. Without the tool the files go to `voodoo-osd\` inside the game folder, as before.
+
+**What it touches, and what it never does.** It writes the `glideovl.ini` you chose (only the keys you changed, with `WritePrivateProfileStringA`, so your comments and unknown keys stay; it makes a `glideovl.ini.bak` before the first write and checks that the file reads back as set), its own `voodoo-osd.ini` (the list of games) and, when you press *Install*, the DLLs and a new `glideovl.ini` in the game folder. A DLL is "ours" only if its version resource says so; it never overwrites or deletes any other file, never touches `C:\WINDOWS` or its `SYSTEM` folder and never overwrites an existing `glideovl.ini`. If a file that is not ours is in the way, it stops and nothing at all is changed. The rules are in [CLAUDE.md](CLAUDE.md) and [SECURITY.md](SECURITY.md); how it works, in [docs/TOOL.md](docs/TOOL.md).
 
 ## Using it
 
@@ -268,7 +296,7 @@ For numbers you can trust:
 
 ## Configuration (`glideovl.ini`)
 
-All keys are optional. The file is read once, when the game starts.
+All keys are optional. The file is read once, when the game starts. The [configuration tool](#configuration-tool) edits it for you; this is the full list.
 
 | Section / key | Default | Meaning |
 |---------------|---------|---------|
@@ -347,11 +375,11 @@ Report results with the *Game compatibility* issue form.
 
 ## Building
 
-See [CONTRIBUTING.md](CONTRIBUTING.md): Open Watcom 2.0 on Linux/WSL, `make CPU=6r all dist` (i686) or `CPU=5r` (i586), `make test` for the host-side unit tests. Releases are described in [docs/RELEASING.md](docs/RELEASING.md).
+See [CONTRIBUTING.md](CONTRIBUTING.md): Open Watcom 2.0 on Linux/WSL, `make CPU=6r all dist` (i686) or `CPU=5r` (i586; the two proxies and `voodoo-osd.exe`), `make test` for the host-side unit tests; `tools/selftest.sh` runs the proxies and the tool under Wine. Releases are described in [docs/RELEASING.md](docs/RELEASING.md).
 
 ## Security
 
-The DLL lives inside the process of a game, so it is written defensively (bounded strings, validated configuration, absolute DLL paths, no network). CI runs CodeQL, `cppcheck`, an OpenSSF Scorecard analysis and linting of the workflows; every GitHub Action is pinned by commit SHA and kept up to date by Dependabot. To report a vulnerability, **do not open a public issue**: see [SECURITY.md](SECURITY.md).
+The DLL lives inside the process of a game, so it is written defensively (bounded strings, validated configuration, absolute DLL paths, no network). The configuration tool follows its own [rules](CLAUDE.md): it only touches the files named above, verifies a DLL by its version resource before replacing or deleting it, validates every path (also those it reads back from its own list), reads game executables with bounds checked and has no network code. CI runs CodeQL, `cppcheck`, an OpenSSF Scorecard analysis and linting of the workflows; every GitHub Action is pinned by commit SHA and kept up to date by Dependabot. To report a vulnerability, **do not open a public issue**: see [SECURITY.md](SECURITY.md).
 
 ## License
 
@@ -365,9 +393,10 @@ The DLL lives inside the process of a game, so it is written defensively (bounde
 
 `voodoo-osd` son dos DLL proxy (`glide2x.dll` y `glide3x.dll`) para Windows 9x/ME que muestran un overlay con FPS, 1 % y 0,1 % low, memoria de texturas y de framebuffer, versión de Glide y tarjeta (de Voodoo a Voodoo5, memoria, SLI o número de chips), y opcionalmente tiempo de frame, resolución y RAM, en juegos con Glide 2.x o 3.x. Solo la Voodoo2 SLI con Glide 2.x está probada en hardware real. También graba benchmarks y guarda capturas. **Estado: en desarrollo; la última versión está en la [página de Releases](https://github.com/j0rd4nc0d3s/voodoo-osd/releases).**
 
-- **Instalación:** copia `glideovl.ini` y la DLL que use el juego (`glide2x.dll` o `glide3x.dll`; si no lo sabes, las dos) a la carpeta del juego, junto al `.exe`. **Nunca** sustituyas las DLL de `C:\WINDOWS\SYSTEM`.
-- **Uso:** **Alt + R** muestra u oculta el overlay, **Alt + F11** graba un benchmark, **Alt + F1** guarda una captura (con la corrección de gamma de la tarjeta) y **Shift + 1** compara con y sin dibujarlo (el coste queda en `glideovl.log`). Todo se configura en `glideovl.ini` (qué líneas, tamaño, esquina, color y fondo del texto, el método de dibujado, la tecla, o `enabled=0` para desactivarlo).
-- **Carpetas de salida:** `[output] benchmarks_dir` y `screenshots_dir` (por defecto, dentro de `voodoo-osd\` junto a la DLL). Rutas completas en un disco local; si no son válidas se usan las de por defecto y `glideovl.log` dice por qué.
-- **Desinstalación:** borra esos ficheros (y `glideovl.log` y la carpeta `voodoo-osd`) de la carpeta del juego.
+- **Herramienta de configuración:** `voodoo-osd.exe` (en el mismo zip) se abre, se configura y se cierra; no queda nada residente. Instala los proxies en la carpeta de un juego (lee el `.exe` para saber si usa `glide2x.dll` o `glide3x.dll`, y muestra qué hará con cada fichero antes de pulsar *Install*), edita `glideovl.ini` con una vista previa del overlay y guarda benchmarks y capturas en carpetas por juego dentro de su propia carpeta. Nunca sobrescribe ni borra un fichero que no sea suyo (comprueba el recurso de versión de las DLL) y nunca toca `C:\WINDOWS\SYSTEM`. Está escrita para Windows 95/98/ME/2000/XP (solo API Win32 ANSI de Windows 95; por ahora solo probada con Wine y pruebas automáticas, no en Windows real) y no usa red.
+- **Instalación:** con la herramienta (pestaña *Install*: elige el `.exe` del juego y pulsa *Install*), o a mano: copia `glideovl.ini` y la DLL que use el juego (`glide2x.dll` o `glide3x.dll`; si no lo sabes, las dos) a la carpeta del juego, junto al `.exe`. **Nunca** sustituyas las DLL de `C:\WINDOWS\SYSTEM`. Si el juego ya trae su propia `glide2x.dll`, la herramienta se detiene y te lo dice: apártala a mano antes.
+- **Uso:** **Alt + R** muestra u oculta el overlay, **Alt + F11** graba un benchmark, **Alt + F1** guarda una captura (con la corrección de gamma de la tarjeta) y **Shift + 1** compara con y sin dibujarlo (el coste queda en `glideovl.log`). Todo se configura con la herramienta o en `glideovl.ini` (qué líneas, tamaño, esquina, color y fondo del texto, el método de dibujado, la tecla, o `enabled=0` para desactivarlo).
+- **Carpetas de salida:** `[output] benchmarks_dir` y `screenshots_dir` (por defecto, dentro de `voodoo-osd\` junto a la DLL; si instalas con la herramienta, `Benchmarks\<juego>` y `Screenshots\<juego>` junto a `voodoo-osd.exe`, así no hay carpetas sueltas por todos los juegos). Rutas completas en un disco local; si no son válidas se usan las de por defecto y `glideovl.log` dice por qué.
+- **Desinstalación:** con la herramienta (pestaña *Install*, *Uninstall*; pregunta antes de borrar `glideovl.ini` y `glideovl.log`, y no toca tus benchmarks ni capturas) o a mano: borra esos ficheros (y `glideovl.log` y la carpeta `voodoo-osd`) de la carpeta del juego.
 - **Rendimiento:** dibujar el overlay tiene un coste que crece con el texto. En el [equipo de prueba](#performance-impact) (Voodoo2 SLI; Unreal Gold y Driver), con la pantalla por defecto, unos 0,6 a 0,7 ms por frame (3 a 4 %). Activar más líneas cuesta más, y para no pagar nada puedes ocultarlo con **Alt + R**.
 - **Verificación:** `sha256sum -c SHA256SUMS` y `gh attestation verify <zip> --repo j0rd4nc0d3s/voodoo-osd`. Descarga solo desde la página de Releases: una DLL proxy puede dar falsos positivos en el antivirus, y la verificación es la forma de comprobar que el fichero es el legítimo.

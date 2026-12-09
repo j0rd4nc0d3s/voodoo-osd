@@ -9,10 +9,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
-- A version resource in `glide2x.dll` and `glide3x.dll` (product `voodoo-osd`, the release version and a description): it shows in the Windows file properties and lets the upcoming configuration tool tell our DLLs from the real ones before it replaces or deletes anything.
+- **`voodoo-osd.exe`, a configuration tool** (in the release zip). A classic Win32 window, no installer, nothing stays running; written for Windows 95 to XP (so far run only under Wine and automated tests); fits 640x480; usable with the keyboard.
+  - *Overlay* tab: every overlay option, the lines to show and the two hotkeys, with a live preview drawn by the same code as the game (same lines, same rectangles, the card's gamma).
+  - *Capture* tab: benchmark recording, statistics, screenshots (gamma automatic or fixed, with a before/after sample) and the output folders, checked with the proxy's own rules; it warns when two keys clash.
+  - *Install* tab: reads the game's `.exe` to see which Glide DLL it uses; shows what Install will do to each file before you press it; installs and uninstalls; keeps a list of the games installed in; shows the 3dfx cards of the system; advanced settings and buttons to open the log and output folders. It never overwrites or deletes a DLL that is not voodoo-osd (checked by the version resource), never touches the Windows folders and never overwrites a `glideovl.ini`.
+  - Saving writes only the changed keys with `WritePrivateProfileStringA` (comments and unknown keys stay), makes a `.bak` first and checks that the file reads back as set. Installing a game writes `benchmarks_dir` / `screenshots_dir` pointing to `Benchmarks\<game>` and `Screenshots\<game>` under the tool's folder.
+- `tools/check-ini.sh`: `glideovl.ini` and the README option table are checked against the option table of the code in CI.
+- A version resource in `glide2x.dll` and `glide3x.dll` (product `voodoo-osd`, the release version and a description): it shows in the Windows file properties and lets the configuration tool tell our DLLs from the real ones before it replaces or deletes anything.
 
 ### Changed
 
+- Every `glideovl.ini` option is described once, in a table (`src/options.c`) that the proxies and the tool share. No change in behaviour: a test keeps the 0.3.0 reading code and compares it option by option.
 - A `benchmarks_dir` or `screenshots_dir` on a CD-ROM drive is refused when the folder is chosen (it was refused later, as not writable): the default folder is used and `glideovl.log` says why.
 
 ## [0.3.0] - 2026-12-09
