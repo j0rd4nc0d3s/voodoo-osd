@@ -3,7 +3,8 @@
 # Usage: tools/package.sh <version> <arch> <outdir>
 #   version  e.g. 0.1.0 or 0.1.0-rc.1 (without the leading "v")
 #   arch     i686 (CPU=6r) or i586 (CPU=5r)
-# Expects dist/glide2x.dll, dist/glide3x.dll and dist/glideovl.ini (produced by "make dist").
+# Expects dist/glide2x.dll, dist/glide3x.dll, dist/voodoo-osd.exe and dist/glideovl.ini
+# (produced by "make dist").
 # Output:  <outdir>/voodoo-osd-<version>-win9x-<arch>.zip
 set -eu
 
@@ -23,7 +24,7 @@ case $arch in
     *) echo "error: bad arch '$arch'" >&2; exit 2 ;;
 esac
 
-for f in dist/glide2x.dll dist/glide3x.dll dist/glideovl.ini LICENSE THIRD_PARTY_NOTICES.md; do
+for f in dist/glide2x.dll dist/glide3x.dll dist/voodoo-osd.exe dist/glideovl.ini LICENSE THIRD_PARTY_NOTICES.md; do
     [ -f "$f" ] || { echo "error: missing $f" >&2; exit 1; }
 done
 
@@ -35,6 +36,7 @@ mkdir -p "$pkg" "$outdir"
 
 cp dist/glide2x.dll "$pkg/glide2x.dll"
 cp dist/glide3x.dll "$pkg/glide3x.dll"
+cp dist/voodoo-osd.exe "$pkg/voodoo-osd.exe"
 # Windows 98 text files use CRLF line endings.
 crlf() { sed -e 's/\r$//' -e 's/$/\r/' "$1" > "$2"; }
 crlf dist/glideovl.ini "$pkg/glideovl.ini"
@@ -47,17 +49,31 @@ voodoo-osd $version ($arch)
 
 On-screen stats overlay for 3dfx Glide 2.x and 3.x games on Windows 9x/ME.
 
-INSTALL
+INSTALL, WITH THE CONFIGURATION TOOL
+  Copy this whole folder to a place of your own, for example C:\\Software\\voodoo-osd
+  (not to C:\\WINDOWS). Open voodoo-osd.exe, go to the Install tab, choose the
+  game's .exe and press Install. It copies glide2x.dll and/or glide3x.dll and
+  a glideovl.ini to the game folder, never replaces a DLL that is not voodoo-osd,
+  and never touches C:\\WINDOWS\\SYSTEM. The other tabs change the settings
+  (corner, colors, lines, keys, folders) with a live preview. Close it when done:
+  nothing stays running.
+
+INSTALL, WITHOUT IT
   Copy glideovl.ini and the DLL your game uses into the GAME folder, next to the
   game .exe: glide2x.dll for Glide 2.x games, glide3x.dll for Glide 3.x games.
   If you do not know which, copy both.
   NEVER replace the DLLs in C:\\WINDOWS\\SYSTEM: the proxy needs them.
 
 UNINSTALL
-  Delete glide2x.dll, glide3x.dll, glideovl.ini, glideovl.log and the voodoo-osd
-  folder from the game folder.
+  With the tool: Install tab, Uninstall. By hand: delete glide2x.dll, glide3x.dll,
+  glideovl.ini, glideovl.log and the voodoo-osd folder from the game folder.
 
-KEYS (the game receives them too; change them in glideovl.ini)
+FILES THE GAME WRITES
+  With the tool, benchmarks and screenshots go to the Benchmarks and Screenshots
+  folders next to voodoo-osd.exe, one folder per game. Without it, to a
+  voodoo-osd folder inside the game folder.
+
+KEYS (the game receives them too; change them with the tool or in glideovl.ini)
   Alt+R    show or hide the overlay
   Alt+F11  start or stop a benchmark recording
   Alt+F1   take a screenshot

@@ -1,7 +1,7 @@
 #!/bin/sh
-# Checks the version resource of a proxy DLL: the strings the configuration tool
-# uses to know a DLL is ours, and the numeric version.
-# Usage: tools/check-version.sh <dll> <glide2x|glide3x> [version]
+# Checks the version resource of a proxy DLL (the strings the configuration tool
+# uses to know a DLL is ours) or of voodoo-osd.exe, and the numeric version.
+# Usage: tools/check-version.sh <file> <glide2x|glide3x|voodoo-osd> [version]
 #   version  as given to make, e.g. 0.3.0 or 0.4.0-rc.1 (default: not checked)
 set -eu
 
@@ -10,7 +10,7 @@ if [ "$#" -lt 2 ] || [ "$#" -gt 3 ]; then
     exit 2
 fi
 case $2 in
-    glide2x | glide3x) ;;
+    glide2x | glide3x | voodoo-osd) ;;
     *) echo "error: bad API '$2'" >&2; exit 2 ;;
 esac
 
@@ -37,11 +37,14 @@ def check_string(key, value):
         failed = True
 
 
-glide = api[5]
 check_string("ProductName", "voodoo-osd")
 check_string("InternalName", api)
-check_string("OriginalFilename", api + ".dll")
-check_string("FileDescription", "voodoo-osd Glide %s.x proxy" % glide)
+if api == "voodoo-osd":
+    check_string("OriginalFilename", "voodoo-osd.exe")
+    check_string("FileDescription", "voodoo-osd configuration tool")
+else:
+    check_string("OriginalFilename", api + ".dll")
+    check_string("FileDescription", "voodoo-osd Glide %s.x proxy" % api[5])
 if version:
     check_string("FileVersion", version)
     check_string("ProductVersion", version)

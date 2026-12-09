@@ -21,8 +21,8 @@ Releases are built and published **only** by the `Release` workflow (`.github/wo
 
 4. **Watch the workflow** (`Actions` → `Release`, or `gh run watch`). It will:
    - check that the tag is `vX.Y.Z[-suffix]`, that the commit is on `main`, and that `CHANGELOG.md` has a section for the version;
-   - build with the pinned toolchain and package `voodoo-osd-X.Y.Z-win9x-i686.zip`;
-   - create a build-provenance attestation for the zip;
+   - build with the pinned toolchain (the two proxies and `voodoo-osd.exe`), check their version resources and package `voodoo-osd-X.Y.Z-win9x-i686.zip`, then check its contents (`tools/check-package.sh`: exactly the expected files, the DLLs and the tool byte for byte the built ones);
+   - create a build-provenance attestation for the zip (which carries `voodoo-osd.exe`, so the attestation and `SHA256SUMS` cover it);
    - generate `SHA256SUMS`, create the release as a **draft** with the notes from the changelog, upload the assets, and then publish it.
 5. **Verify the result:**
 
