@@ -11,6 +11,13 @@ enum { VO_OUT_BENCHMARKS, VO_OUT_SCREENSHOTS, VO_OUT_KINDS };
  * default next to the DLL. 'ini' is the full path of glideovl.ini. */
 void vo_out_init(const char *ini);
 
+/* Can this folder be used? NULL = yes, else why not. For a path typed or chosen
+ * by a person, before anything is made: the same checks the proxy makes on
+ * [output] benchmarks_dir / screenshots_dir (a plain X:\\folder path on a local
+ * disk, not a network or CD-ROM drive, no longer than 179 characters, no level
+ * that is a file, nothing inside the Windows or system folders). Creates nothing. */
+const char *vo_out_check(const char *path);
+
 /* Folder in use, without trailing backslash; "" = nothing can be written. */
 const char *vo_out_dir(int kind);
 

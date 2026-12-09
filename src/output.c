@@ -145,17 +145,64 @@ static const char *prepare(const char *path)
     return NULL;
 }
 
-/* The checks that only apply to a path somebody typed. */
+/* The checks that only apply to a path somebody typed: its form, and a drive
+ * that is not a local disk we can write to. */
 static const char *check_typed(const char *path)
 {
     char root[4];
+    UINT type;
 
     if (!vo_path_is_safe_absolute(path) || !names_are_plain(path))
         return "not a plain X:\\folder path";
     vo_strlcpy(root, sizeof root, path);
-    if (GetDriveTypeA(root) == DRIVE_REMOTE)
+    type = GetDriveTypeA(root);
+    if (type == DRIVE_REMOTE)
         return "network drive";
+    if (type == DRIVE_CDROM)
+        return "CD-ROM drive";
     return NULL;
+}
+
+/* Existing levels of the path: each must be a folder, none inside the Windows or
+ * system folders. The first level that does not exist ends the walk: what would
+ * be made there cannot be inside a folder that is not one of those. */
+static const char *check_levels(const char *path)
+{
+    char part[MAX_PATH];
+    unsigned i;
+
+    for (i = 3;; i++) {
+        if (path[i] == '\\' || path[i] == '\0') {
+            DWORD attr;
+
+            vo_strlcpy(part, i + 1, path);
+            attr = GetFileAttributesA(part);
+            if (attr == INVALID_FILE_ATTRIBUTES)
+                return NULL;
+            if (!(attr & FILE_ATTRIBUTE_DIRECTORY))
+                return "a file is in the way";
+            if (is_system(part))
+                return "inside the Windows or system folder";
+            if (path[i] == '\0')
+                return NULL;
+        }
+    }
+}
+
+const char *vo_out_check(const char *path)
+{
+    const char *why;
+    UINT mode;
+
+    if (path == NULL || vo_strlen(path) > MAX_DIR)
+        return "too long";
+    why = check_typed(path);
+    if (why != NULL)
+        return why;
+    mode = SetErrorMode(SEM_FAILCRITICALERRORS);   /* no "insert a disk" boxes */
+    why = check_levels(path);
+    SetErrorMode(mode);
+    return why;
 }
 
 static void choose(int kind, const char *ini, int opt, const char *dll_dir,
@@ -172,7 +219,7 @@ static void choose(int kind, const char *ini, int opt, const char *dll_dir,
     } else if (n != 0) {
         if (typed[n - 1] == '\\' && n > 3)
             typed[n - 1] = '\0';
-        why = check_typed(typed);
+        why = vo_out_check(typed);
         if (why == NULL)
             why = prepare(typed);
         if (why == NULL)
