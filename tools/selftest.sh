@@ -143,7 +143,7 @@ if [ "$status" -ne 0 ]; then
     exit 1
 fi
 # The window opens and stays open on each tab (the person closes it, not a crash).
-for page in 0 1; do
+for page in 0 1 2 3; do
     status=0
     timeout 5 wine build/6r/voodoo-osd.exe /tab "$page" || status=$?
     if [ "$status" -ne 124 ]; then

@@ -7,6 +7,11 @@
 #ifndef TBS_NOTICKS
 #define TBS_NOTICKS 0x0010
 #endif
+#ifndef LVS_REPORT
+#define LVS_REPORT 0x0001
+#define LVS_SINGLESEL 0x0004
+#define LVS_NOSORTHEADER 0x8000
+#endif
 #ifndef UDS_SETBUDDYINT
 #define UDS_SETBUDDYINT 0x0002
 #define UDS_ALIGNRIGHT  0x0004
@@ -14,7 +19,9 @@
 #define UDS_NOTHOUSANDS 0x0080
 #endif
 
-IDD_MAIN DIALOG 0, 0, 396, 250
+IDI_APP ICON "voodoo-osd.ico"
+
+IDD_MAIN DIALOG 0, 0, 396, 256
 STYLE DS_MODALFRAME | DS_3DLOOK | DS_CENTER | DS_SETFONT | WS_POPUP | WS_CAPTION | WS_SYSMENU | WS_MINIMIZEBOX
 CAPTION "voodoo-osd"
 FONT 8, "MS Sans Serif"
@@ -22,11 +29,11 @@ BEGIN
     LTEXT "Settings &file:", -1, 6, 8, 48, 8
     EDITTEXT IDC_INI_PATH, 56, 6, 278, 12, ES_AUTOHSCROLL | ES_READONLY
     PUSHBUTTON "&Browse...", IDC_BROWSE, 340, 5, 50, 14
-    CONTROL "", IDC_TAB, "SysTabControl32", WS_TABSTOP | WS_CLIPSIBLINGS, 6, 24, 384, 198
-    LTEXT "", IDC_STATUS, 6, 230, 240, 16, SS_LEFT
-    DEFPUSHBUTTON "&Save", IDC_SAVE, 252, 230, 44, 14
-    PUSHBUTTON "&Defaults", IDC_DEFAULTS, 300, 230, 44, 14
-    PUSHBUTTON "&Close", IDC_CLOSE, 346, 230, 44, 14
+    CONTROL "", IDC_TAB, "SysTabControl32", WS_TABSTOP | WS_CLIPSIBLINGS, 6, 24, 384, 204
+    LTEXT "", IDC_STATUS, 6, 236, 240, 16, SS_LEFT
+    DEFPUSHBUTTON "&Save", IDC_SAVE, 252, 236, 44, 14
+    PUSHBUTTON "&Defaults", IDC_DEFAULTS, 300, 236, 44, 14
+    PUSHBUTTON "&Close", IDC_CLOSE, 346, 236, 44, 14
 END
 
 IDD_OVERLAY DIALOG 0, 0, 372, 182
@@ -122,6 +129,54 @@ BEGIN
     LTEXT "", IDC_CAP_WARN, 12, 164, 348, 12
 END
 
+IDD_INSTALL DIALOG 0, 0, 372, 188
+STYLE DS_3DLOOK | DS_CONTROL | DS_SETFONT | WS_CHILD
+FONT 8, "MS Sans Serif"
+BEGIN
+    LTEXT "Game:", -1, 6, 4, 26, 8
+    EDITTEXT IDC_GAME_EXE, 34, 2, 270, 12, ES_AUTOHSCROLL | ES_READONLY
+    PUSHBUTTON "Cho&ose...", IDC_GAME_CHOOSE, 310, 1, 56, 14
+    LTEXT "", IDC_GAME_INFO, 6, 18, 360, 18
+    AUTOCHECKBOX "Install &glide2x.dll", IDC_USE2, 6, 38, 90, 10
+    AUTOCHECKBOX "Install glide3&x.dll", IDC_USE3, 100, 38, 90, 10
+    CONTROL "", IDC_FILES, "SysListView32", LVS_REPORT | LVS_SINGLESEL | LVS_NOSORTHEADER | WS_BORDER | WS_TABSTOP, 6, 50, 360, 42
+    DEFPUSHBUTTON "&Install", IDC_DO_INSTALL, 6, 96, 52, 14
+    PUSHBUTTON "&Uninstall", IDC_DO_UNINSTALL, 62, 96, 52, 14
+    LTEXT "", IDC_INST_STATUS, 120, 97, 246, 10
+    LTEXT "", IDC_CARDS, 6, 109, 360, 8
+
+    LTEXT "Installed &in:", -1, 6, 118, 60, 8
+    LISTBOX IDC_KNOWN, 6, 127, 176, 28, LBS_NOTIFY | LBS_NOINTEGRALHEIGHT | WS_BORDER | WS_VSCROLL | WS_TABSTOP
+    PUSHBUTTON "Sele&ct", IDC_KNOWN_USE, 6, 158, 40, 12
+    PUSHBUTTON "&Remove", IDC_KNOWN_REMOVE, 50, 158, 40, 12
+    PUSHBUTTON "Open &log", IDC_OPEN_LOG, 6, 173, 54, 12
+    PUSHBUTTON "Benchmarks", IDC_OPEN_BENCH, 64, 173, 54, 12
+    PUSHBUTTON "Screenshots", IDC_OPEN_SHOTS, 122, 173, 54, 12
+
+    GROUPBOX "Advanced (this glideovl.ini)", -1, 188, 116, 178, 70
+    AUTOCHECKBOX "Write glideovl.log", IDC_LOG, 194, 128, 100, 10
+    LTEXT "Real glide2x.dll:", -1, 194, 140, 52, 8
+    EDITTEXT IDC_REAL2, 194, 149, 100, 12, ES_AUTOHSCROLL | ES_READONLY
+    PUSHBUTTON "Browse...", IDC_REAL2_BROWSE, 298, 148, 36, 14
+    PUSHBUTTON "Clear", IDC_REAL2_CLEAR, 336, 148, 26, 14
+    LTEXT "Real glide3x.dll:", -1, 194, 163, 52, 8
+    EDITTEXT IDC_REAL3, 194, 172, 100, 12, ES_AUTOHSCROLL | ES_READONLY
+    PUSHBUTTON "Browse...", IDC_REAL3_BROWSE, 298, 171, 36, 14
+    PUSHBUTTON "Clear", IDC_REAL3_CLEAR, 336, 171, 26, 14
+END
+
+IDD_ABOUT DIALOG 0, 0, 372, 188
+STYLE DS_3DLOOK | DS_CONTROL | DS_SETFONT | WS_CHILD
+FONT 8, "MS Sans Serif"
+BEGIN
+    LTEXT "", IDC_ABOUT_NAME, 6, 6, 360, 10
+    LTEXT "An on-screen stats overlay for 3dfx Glide 2.x and 3.x games, as drop-in glide2x.dll and glide3x.dll proxies. This program only edits glideovl.ini and copies the DLLs; nothing stays running.", -1, 6, 20, 360, 24
+    LTEXT "Project:", -1, 6, 50, 30, 8
+    EDITTEXT IDC_ABOUT_URL, 38, 48, 240, 12, ES_AUTOHSCROLL | ES_READONLY
+    LTEXT "License and notices:", -1, 6, 66, 120, 8
+    EDITTEXT IDC_ABOUT_TEXT, 6, 76, 360, 108, ES_MULTILINE | ES_READONLY | ES_AUTOVSCROLL | WS_VSCROLL | WS_TABSTOP
+END
+
 STRINGTABLE
 BEGIN
     IDS_TITLE, "voodoo-osd"
@@ -144,6 +199,48 @@ BEGIN
     IDS_ALT_LEFT, "Left Alt only"
     IDS_KEY_NONE, "None"
     IDS_AUTO, "Automatic"
+    IDS_TAB_INSTALL, "Install"
+    IDS_TAB_ABOUT, "About"
+    IDS_EXE_FILTER, "Programs (*.exe)"
+    IDS_EXE_TITLE, "Choose the game's program"
+    IDS_DLL_FILTER, "DLL files (*.dll)"
+    IDS_DLL_TITLE, "Choose the real DLL"
+    IDS_COL_FILE, "File"
+    IDS_COL_ACTION, "What Install will do"
+    IDS_COL_DETAIL, "Detail"
+    IDS_ACT_COPY, "Copy"
+    IDS_ACT_UPDATE, "Replace (older)"
+    IDS_ACT_KEEP, "Keep"
+    IDS_ACT_BLOCKED, "BLOCKED"
+    IDS_ACT_NOSRC, "Cannot (missing)"
+    IDS_DET_KEEP_INI, "already there: never overwritten"
+    IDS_DET_NEW_INI, "the template, with this game's folders"
+    IDS_DET_VERSIONS, "replaces "
+    IDS_DET_SAME, "already installed, same version"
+    IDS_INFO_BOTH, "This program uses glide2x.dll and glide3x.dll."
+    IDS_INFO_G2, "This program uses glide2x.dll (Glide 2.x)."
+    IDS_INFO_G3, "This program uses glide3x.dll (Glide 3.x)."
+    IDS_INFO_NAME, "It does not list Glide among its DLLs but mentions it: it probably loads it by name. Check the box that matches: "
+    IDS_INFO_NONE, "No Glide found in this program (it may be a wrapper or use another API). Both DLLs are ticked: untick the one you do not need."
+    IDS_INFO_NOTEXE, "This does not look like a 32-bit Windows program. Choose the game's .exe, or just tick the DLL you need."
+    IDS_INFO_PICK, "Choose the game's .exe, or pick a folder from the list below."
+    IDS_READY, "Ready."
+    IDS_NOTHING, "Nothing to copy."
+    IDS_INSTALLED, "Installed. This glideovl.ini is now the one being edited."
+    IDS_ASK_UNINSTALL, "Remove the voodoo-osd DLLs from this folder?"
+    IDS_ASK_DEL_INI, "Also delete this game's glideovl.ini (your settings)?"
+    IDS_ASK_DEL_LOG, "Also delete glideovl.log?"
+    IDS_UNINSTALLED, "Removed. Benchmarks and screenshots were not touched."
+    IDS_FOREIGN_KEPT, " A DLL that is not voodoo-osd was left alone."
+    IDS_MISSING, " (missing)"
+    IDS_CARDS, "3dfx hardware found: "
+    IDS_NO_CARDS, "No 3dfx hardware found in this system."
+    IDS_NO_LOG, "There is no glideovl.log next to this glideovl.ini yet."
+    IDS_NO_FOLDER, "That folder does not exist yet. It is created when a game runs."
+    IDS_APP_ABOUT, "voodoo-osd "
+    IDS_BAD_DLL, "This DLL cannot be used: "
+    IDS_SAVE_FIRST, "Save or discard the changes first."
+    IDS_LICENSE, "MIT License\r\n\r\nCopyright (c) 2026 j0rd4nc0d3s contributors\r\n\r\nPermission is hereby granted, free of charge, to any person obtaining a copy of this software and associated documentation files (the \"Software\"), to deal in the Software without restriction, including without limitation the rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to permit persons to whom the Software is furnished to do so, subject to the following conditions:\r\n\r\nThe above copyright notice and this permission notice shall be included in all copies or substantial portions of the Software.\r\n\r\nTHE SOFTWARE IS PROVIDED \"AS IS\", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.\r\n\r\nThird-party material (see THIRD_PARTY_NOTICES in the download):\r\n- 3dfx Glide SDK headers: only used to build; not included in this download. 3DFX GLIDE Source Code General Public License.\r\n- Open Watcom: the build toolchain. Binaries may contain Open Watcom runtime code under the Sybase Open Watcom Public License v1.0.\r\n- 3dfx, Voodoo and Glide are trademarks of their owners; this project is independent and not affiliated with them."
     IDS_TAB_CAPTURE, "Capture"
     IDS_BROWSE_FOLDER, "Choose the folder"
     IDS_FOLDER_REFUSED, "This folder cannot be used: "

@@ -87,8 +87,8 @@ $(G3)/version.res: src/version.rc Makefile $(B)/version.stamp | $(G3)
 
 # ---- voodoo-osd.exe, the configuration tool (app/): shares some of src/ with the proxies ----
 GA := $(B)/app
-APP_SHARED := options lines card scene font gamma path str output log
-APP_OWN := main cfg bind page capture preview verinfo install known pe selftest selftest_inst
+APP_SHARED := options lines card scene font gamma path str output log pci
+APP_OWN := main cfg bind page capture install_page about preview verinfo install known pe selftest selftest_inst
 OBJSA := $(APP_SHARED:%=$(GA)/%.obj) $(APP_OWN:%=$(GA)/%.obj)
 CFLAGSA := $(CFLAGS) -i=app -i=third_party/glide2x/sst1
 APP_HEADERS := app/app.h app/pe.h app/res/resource.h $(HEADERS)
@@ -101,7 +101,7 @@ $(GA)/%.obj: src/%.c $(HEADERS) $(B)/version.stamp third_party/glide2x/sst1/glid
 $(GA)/%.obj: app/%.c $(APP_HEADERS) $(B)/version.stamp third_party/glide2x/sst1/glide.h | $(GA)
 	$(CC) $(CFLAGSA) -fo=$@ $<
 
-$(GA)/voodoo-osd.res: app/res/voodoo-osd.rc app/res/resource.h Makefile $(B)/version.stamp | $(GA)
+$(GA)/voodoo-osd.res: app/res/voodoo-osd.rc app/res/resource.h app/res/voodoo-osd.ico Makefile $(B)/version.stamp | $(GA)
 	wrc -q -r -bt=nt -dVO_RC_NUM=$(VER_NUM) '-dVO_RC_STR="$(VERSION)"' -i=app/res -i=$(WATCOM)/h -i=$(WATCOM)/h/nt -fo=$@ $<
 
 $(B)/voodoo-osd.exe: $(OBJSA) $(GA)/voodoo-osd.res Makefile

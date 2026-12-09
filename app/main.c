@@ -7,8 +7,8 @@
 HINSTANCE g_inst;
 
 static cfg_t g_cfg;
-#define NPAGES 2
-static HWND g_pages[NPAGES];            /* Overlay, Capture */
+#define NPAGES 4
+static HWND g_pages[NPAGES];            /* Overlay, Capture, Install, About */
 static int g_open;                      /* a settings file is loaded */
 static int g_first_tab;                 /* "/tab N": the page shown at the start */
 
@@ -223,10 +223,19 @@ static BOOL CALLBACK main_proc(HWND dlg, UINT msg, WPARAM wp, LPARAM lp)
         SetWindowTextA(dlg, "voodoo-osd " VO_VERSION);
         add_tab(dlg, 0, IDS_TAB_OVERLAY);
         add_tab(dlg, 1, IDS_TAB_CAPTURE);
+        add_tab(dlg, 2, IDS_TAB_INSTALL);
+        add_tab(dlg, 3, IDS_TAB_ABOUT);
         g_pages[0] = CreateDialogParamA(g_inst, MAKEINTRESOURCEA(IDD_OVERLAY), dlg, page_proc,
                                         (LPARAM)&g_cfg);
         g_pages[1] = CreateDialogParamA(g_inst, MAKEINTRESOURCEA(IDD_CAPTURE), dlg, capture_proc,
                                         (LPARAM)&g_cfg);
+        g_pages[2] = CreateDialogParamA(g_inst, MAKEINTRESOURCEA(IDD_INSTALL), dlg, install_proc,
+                                        (LPARAM)&g_cfg);
+        g_pages[3] = CreateDialogParamA(g_inst, MAKEINTRESOURCEA(IDD_ABOUT), dlg, about_proc, 0);
+        (void)SendMessageA(dlg, WM_SETICON, ICON_BIG,
+                           (LPARAM)LoadIconA(g_inst, MAKEINTRESOURCEA(IDI_APP)));
+        (void)SendMessageA(dlg, WM_SETICON, ICON_SMALL,
+                           (LPARAM)LoadIconA(g_inst, MAKEINTRESOURCEA(IDI_APP)));
         if (g_first_tab > 0 && g_first_tab < NPAGES)
             (void)SendDlgItemMessageA(dlg, IDC_TAB, TCM_SETCURSEL, (WPARAM)g_first_tab, 0);
         show_pages(dlg);
@@ -244,6 +253,10 @@ static BOOL CALLBACK main_proc(HWND dlg, UINT msg, WPARAM wp, LPARAM lp)
         update_status(dlg, NULL);
         for (n = 0; n < NPAGES; n++)
             (void)SendMessageA(g_pages[n], WM_APP_VALIDATE, 0, 0);
+        return TRUE;
+    case WM_APP_OPEN:                   /* a page asks to edit another glideovl.ini */
+        if (confirm_discard(dlg))
+            (void)open_ini(dlg, (const char *)lp);
         return TRUE;
     case WM_NOTIFY:
         if (wp == IDC_TAB && ((NMHDR *)lp)->code == TCN_SELCHANGE)

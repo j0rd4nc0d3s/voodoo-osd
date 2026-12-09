@@ -13,6 +13,7 @@
 #include "vo_opts.h"
 #include "vo_lines.h"
 #include "vo_out.h"
+#include "vo_core.h"
 #include "vo_draw.h"
 #include <commctrl.h>
 #include "pe.h"
@@ -149,8 +150,11 @@ void bind_combo_add(HWND dlg, int ctl, const char *text);
 #define WM_APP_CHANGED (WM_APP)         /* page -> window: a value changed */
 #define WM_APP_REFRESH (WM_APP + 1)     /* window -> page: show the settings again */
 #define WM_APP_VALIDATE (WM_APP + 2)    /* window -> page: a value elsewhere changed */
+#define WM_APP_OPEN (WM_APP + 3)        /* page -> window: edit the glideovl.ini in lParam (a path) */
 BOOL CALLBACK page_proc(HWND dlg, UINT msg, WPARAM wp, LPARAM lp);      /* Overlay */
 BOOL CALLBACK capture_proc(HWND dlg, UINT msg, WPARAM wp, LPARAM lp);   /* Capture */
+BOOL CALLBACK install_proc(HWND dlg, UINT msg, WPARAM wp, LPARAM lp);   /* Install */
+BOOL CALLBACK about_proc(HWND dlg, UINT msg, WPARAM wp, LPARAM lp);     /* About */
 
 /* ---- strings (the STRINGTABLE of the resources) ---- */
 void app_str(UINT id, char *out, unsigned size);

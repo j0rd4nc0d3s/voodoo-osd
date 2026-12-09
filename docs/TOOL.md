@@ -23,7 +23,11 @@ Benchmark recording (key, buffer frames, files kept), the seconds left out of th
 - **Folders:** read-only boxes with Browse (the Windows folder dialog) and Default (empty: `voodoo-osd\Benchmarks` and `voodoo-osd\Screenshots` next to the DLL). A folder is accepted only if `vo_out_check` accepts it, the same code the proxy uses: local drive, no network or CD-ROM drive, no UNC, no `..`, no device names, not inside the Windows folders.
 - **Keys that clash:** if the A/B, recording or screenshot key is the same as another, the proxy switches one off; the page says so (`vo_opt_conflicts`, shared with the proxy).
 
-## Installing (engine; the Install tab comes next)
+## The Install tab
+
+Choose the game's `.exe`: the tool reads its imports (and tells when a game loads Glide by name or does not mention Glide) and ticks `glide2x.dll`, `glide3x.dll` or both. A table shows what Install will do to each file *before* pressing it: Copy, Replace (older), Keep, BLOCKED (a DLL that is not voodoo-osd is in the way) or Cannot (the file next to the tool is missing). After Install the game's `glideovl.ini` becomes the file being edited. Uninstall asks before deleting `glideovl.ini` and `glideovl.log`. "Installed in" lists the folders it installed in (Select checks the folder again before using it). Advanced: write `glideovl.log`, `real_dll` and `real_dll3` with Browse. Buttons open `glideovl.log` and the benchmarks and screenshots folders (only the files and folders the proxy itself would use). The 3dfx hardware found in the system is read from the registry (`src/pci.c`), without Glide.
+
+## Installing (engine)
 
 - **What Install does** (`app/install.c`): `inst_plan_make` says, before anything is touched, what will happen to each file of a game folder: copy, update, keep, or blocked. `inst_apply` does it only if nothing is blocked; one problem means nothing at all is done.
 - **Our DLLs only:** a DLL is ours if its version resource says so (`ProductName` voodoo-osd and `InternalName` equal to its own file name). A DLL that is not ours, a text file with that name, or our `glide3x.dll` renamed to `glide2x.dll` blocks the plan; the user resolves it by hand.
