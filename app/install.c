@@ -88,7 +88,7 @@ static unsigned safe_copy(const char *s, unsigned from, unsigned to, char *out, 
  * name like "System" is preceded by the folder above it. */
 void inst_game_name(const char *game_dir, char *out, unsigned size)
 {
-    unsigned n = vo_strlen(game_dir), start, pstart, o = 0, i;
+    unsigned n = vo_strlen(game_dir), start, o = 0, i;
 
     while (n > 3 && game_dir[n - 1] == '\\')
         n--;
@@ -99,6 +99,8 @@ void inst_game_name(const char *game_dir, char *out, unsigned size)
         return;
     }
     if (generic_name(game_dir + start, n - start) && start > 3) {
+        unsigned pstart;
+
         for (pstart = start - 1; pstart > 0 && game_dir[pstart - 1] != '\\'; pstart--)
             ;
         o = safe_copy(game_dir, pstart, start - 1, out, 0, 20);

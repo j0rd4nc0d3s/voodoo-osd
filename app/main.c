@@ -131,9 +131,8 @@ static int profile_ini(int i, char *ini, unsigned size)
 /* "Unreal Gold [glide2x] - C:\Games\Unreal Gold\System" */
 static void profile_text(int i, char *out, unsigned size)
 {
-    char t[64], v[24], name[40], p[MAX_PATH];
+    char t[64], name[40];
     const char *dir = i == 0 ? g_tool : g_known.e[i - 1].path;
-    int any = 0, k;
 
     out[0] = '\0';
     if (i == 0) {
@@ -150,6 +149,9 @@ static void profile_text(int i, char *out, unsigned size)
             app_str(IDS_MISSING, t, sizeof t);
             vo_strlcat(out, size, t);
         } else {
+            char v[24], p[MAX_PATH];
+            int any = 0, k;
+
             vo_strlcat(out, size, " [");
             for (k = 0; k < 2; k++) {
                 vo_strlcpy(p, sizeof p, dir);
@@ -193,11 +195,12 @@ static void fill_profiles(HWND dlg, const char *folder)
 static void select_for(HWND dlg, const char *ini)
 {
     char dir[MAX_PATH];
-    int i;
 
     folder_of(ini, dir, sizeof dir);
     g_sel = 0;
     if (!same_nocase(dir, g_tool)) {
+        int i;
+
         for (i = 0; i < g_known.n; i++)
             if (same_nocase(g_known.e[i].path, dir))
                 g_sel = i + 1;
@@ -249,7 +252,7 @@ static int confirm_discard(HWND dlg)
 /* The profile 'i' of the list was chosen. */
 static void choose_profile(HWND dlg, int i)
 {
-    char ini[MAX_PATH], t[300], dir[MAX_PATH];
+    char ini[MAX_PATH];
 
     if (i == g_sel || i < 0 || i > g_known.n)
         return;
@@ -258,12 +261,16 @@ static void choose_profile(HWND dlg, int i)
         return;
     }
     if (!profile_ini(i, ini, sizeof ini) || GetFileAttributesA(ini) == INVALID_FILE_ATTRIBUTES) {
+        char t[300];
+
         app_str(IDS_NO_INI_THERE, t, sizeof t);
         (void)SendDlgItemMessageA(dlg, IDC_PROFILE, CB_SETCURSEL, (WPARAM)g_sel, 0);
         update_status(dlg, t);
         return;
     }
     if (open_ini(dlg, ini)) {
+        char dir[MAX_PATH];
+
         folder_of(ini, dir, sizeof dir);
         known_set_last(&g_known, i == 0 ? "" : dir);
         (void)known_save(&g_known);
