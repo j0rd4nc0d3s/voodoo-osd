@@ -64,6 +64,9 @@ Passing the self-test does not replace a run on real hardware: the fake knows no
 - Use the terms of [docs/translations/GLOSSARY.md](docs/translations/GLOSSARY.md), which also lists what is **not** translated (code, option names, file names, keys, card and game names, log lines, and the buttons and tabs of `voodoo-osd.exe`, whose interface is in English).
 - **A PR that changes `README.md` updates the five translations too, or says in the PR description which ones are still pending.** A change that does not touch the meaning (a broken link, a typo that exists only in English) still needs the same fix in the translations that have it.
 - Internal links (`#anchors`) follow the translated headings; links to `docs/` and the other documents point to the English originals; the images are the same.
+- The first line of each translation is `<!-- translated-from: README.md sha256:<hash> -->`, the SHA-256 of the `README.md` it was translated from (`sha256sum README.md`). Change it **only** after the translation has been brought up to date with that `README.md`.
+- `tools/check-translations.sh` (CI job `translations`) checks that the six files exist, that the language line at the top is identical in all of them and that every internal and relative link works. A hash that is not the current one is a **warning** in PRs (`tools/check-translations.sh --strict`, used by the release workflow, makes it an error).
+- Corrections from native speakers are welcome through the **Translation fix** issue form.
 
 ## Reporting game compatibility
 

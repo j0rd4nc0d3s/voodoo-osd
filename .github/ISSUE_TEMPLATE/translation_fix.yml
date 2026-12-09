@@ -1,0 +1,34 @@
+name: Translation fix
+description: Correct or improve a translation of the README
+labels: ["translation"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        The README is translated from English (`README.md`) with the help of AI, and native speakers are very welcome. The English text prevails. The terms we use are in [docs/translations/GLOSSARY.md](https://github.com/j0rd4nc0d3s/voodoo-osd/blob/main/docs/translations/GLOSSARY.md).
+  - type: dropdown
+    id: language
+    attributes:
+      label: Language
+      options:
+        - Español (README.es.md)
+        - Français (README.fr.md)
+        - Deutsch (README.de.md)
+        - Italiano (README.it.md)
+        - Nederlands (README.nl.md)
+    validations:
+      required: true
+  - type: textarea
+    id: fragment
+    attributes:
+      label: Fragment
+      description: The text that is wrong or unnatural, as it reads now, and where it is (section or line).
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposal
+      description: How it should read. If it is about a term, say what people in your language really use, and where.
+    validations:
+      required: true

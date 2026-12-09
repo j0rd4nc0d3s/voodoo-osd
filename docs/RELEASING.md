@@ -8,9 +8,10 @@ Releases are built and published **only** by the `Release` workflow (`.github/wo
 
 ## Steps
 
-1. **Update the changelog in a PR.** In `CHANGELOG.md`, rename the contents of `[Unreleased]` into a new section `## [X.Y.Z] - YYYY-MM-DD` (leave an empty `[Unreleased]` above it). The workflow fails if the section for the tag version is missing or empty. Open the PR and wait for CI to pass.
-2. **Merge the PR** (squash) into `main`.
-3. **Tag the updated `main`:**
+1. **Bring the README translations up to date.** `README.md` is the reference; `README.es.md`, `README.fr.md`, `README.de.md`, `README.it.md` and `README.nl.md` must be translated from its current text, with the hash on their first line updated. Run `tools/check-translations.sh --strict`: the release workflow runs it too, and a stale hash stops the release before anything is built (see [CONTRIBUTING.md](../CONTRIBUTING.md#translations)).
+2. **Update the changelog in a PR.** In `CHANGELOG.md`, rename the contents of `[Unreleased]` into a new section `## [X.Y.Z] - YYYY-MM-DD` (leave an empty `[Unreleased]` above it). The workflow fails if the section for the tag version is missing or empty. Open the PR and wait for CI to pass.
+3. **Merge the PR** (squash) into `main`.
+4. **Tag the updated `main`:**
 
    ```sh
    git checkout main
@@ -19,12 +20,12 @@ Releases are built and published **only** by the `Release` workflow (`.github/wo
    git push origin vX.Y.Z
    ```
 
-4. **Watch the workflow** (`Actions` → `Release`, or `gh run watch`). It will:
-   - check that the tag is `vX.Y.Z[-suffix]`, that the commit is on `main`, and that `CHANGELOG.md` has a section for the version;
+5. **Watch the workflow** (`Actions` → `Release`, or `gh run watch`). It will:
+   - check that the tag is `vX.Y.Z[-suffix]`, that the commit is on `main`, that `CHANGELOG.md` has a section for the version and that the README translations are in sync with `README.md`;
    - build with the pinned toolchain (the two proxies and `voodoo-osd.exe`), check their version resources and package `voodoo-osd-X.Y.Z-win9x-i686.zip`, then check its contents (`tools/check-package.sh`: exactly the expected files, the DLLs and the tool byte for byte the built ones);
    - create a build-provenance attestation for the zip (which carries `voodoo-osd.exe`, so the attestation and `SHA256SUMS` cover it);
    - generate `SHA256SUMS`, create the release as a **draft** with the notes from the changelog, upload the assets, and then publish it.
-5. **Verify the result:**
+6. **Verify the result:**
 
    ```sh
    gh release verify vX.Y.Z --repo j0rd4nc0d3s/voodoo-osd
