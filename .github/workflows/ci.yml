@@ -42,11 +42,20 @@ jobs:
         if: steps.src.outputs.present == 'true'
         run: make CPU=6r all dist
 
-      - name: Version resource of the proxies
+      - name: Version resources
         if: steps.src.outputs.present == 'true'
         run: |
           tools/check-version.sh dist/glide2x.dll glide2x dev
           tools/check-version.sh dist/glide3x.dll glide3x dev
+          tools/check-version.sh dist/voodoo-osd.exe voodoo-osd dev
+
+      - name: Package (what a release zip holds, and that it is reproducible)
+        if: steps.src.outputs.present == 'true'
+        run: |
+          tools/package.sh 0.0.0-ci i686 "$RUNNER_TEMP/zip-a"
+          tools/package.sh 0.0.0-ci i686 "$RUNNER_TEMP/zip-b"
+          tools/check-package.sh "$RUNNER_TEMP/zip-a/voodoo-osd-0.0.0-ci-win9x-i686.zip" dist
+          cmp "$RUNNER_TEMP/zip-a/voodoo-osd-0.0.0-ci-win9x-i686.zip" "$RUNNER_TEMP/zip-b/voodoo-osd-0.0.0-ci-win9x-i686.zip"
 
       - name: Host unit tests
         if: steps.src.outputs.present == 'true'

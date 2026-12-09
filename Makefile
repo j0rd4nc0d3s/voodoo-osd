@@ -140,6 +140,7 @@ dist: all
 	mkdir -p dist
 	cp $(B)/glide2x.dll dist/glide2x.dll
 	cp $(B)/glide3x.dll dist/glide3x.dll
+	cp $(B)/voodoo-osd.exe dist/voodoo-osd.exe
 	cp glideovl.ini dist/glideovl.ini
 
 # Host-side unit tests of the overlay logic (fake Glide, no Windows needed).

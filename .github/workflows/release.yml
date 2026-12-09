@@ -92,18 +92,21 @@ jobs:
           VERSION: ${{ needs.verify.outputs.version }}
         run: make CPU="$CPU" VERSION="$VERSION" all dist
 
-      - name: Version resource of the proxies
+      - name: Version resources
         env:
           VERSION: ${{ needs.verify.outputs.version }}
         run: |
           tools/check-version.sh dist/glide2x.dll glide2x "$VERSION"
           tools/check-version.sh dist/glide3x.dll glide3x "$VERSION"
+          tools/check-version.sh dist/voodoo-osd.exe voodoo-osd "$VERSION"
 
       - name: Package
         env:
           VERSION: ${{ needs.verify.outputs.version }}
           ARCH: ${{ matrix.arch }}
-        run: tools/package.sh "$VERSION" "$ARCH" release
+        run: |
+          tools/package.sh "$VERSION" "$ARCH" release
+          tools/check-package.sh "release/voodoo-osd-${VERSION}-win9x-${ARCH}.zip" dist
 
       - name: Upload zip
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
