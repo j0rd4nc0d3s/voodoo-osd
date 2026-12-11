@@ -31,7 +31,7 @@
   <img alt="Signed build provenance and immutable releases" src="https://img.shields.io/badge/releases-attested%20%2B%20immutable-2ea44f">
 </p>
 
-> **Status: 1.0.** The latest version is on the [Releases page](https://github.com/j0rd4nc0d3s/voodoo-osd/releases). Real hardware testing covers Windows 98 SE with a Voodoo2 12 MB SLI pair and `glide2x.dll`, with six games; see [Compatibility](#compatibility). The configuration tool has been used on Windows 98 SE with those games, and it opens on Windows 11; Windows 95, ME, 2000 and XP are not tested. `glide3x.dll` and the other card families have only been tested against a fake Glide; see [Supported cards](#supported-cards). Results with other games and cards are welcome.
+> **Status: 1.0.** The latest version is on the [Releases page](https://github.com/j0rd4nc0d3s/voodoo-osd/releases). Real hardware testing covers Windows 98 SE with a Voodoo2 12 MB SLI pair and `glide2x.dll`, with six games, and one of them (Driver) also on a Voodoo3 3000 PCI; two other games do not work yet; see [Compatibility](#compatibility). The configuration tool has been used on Windows 98 SE with those games, and it opens on Windows 11; Windows 95, ME, 2000 and XP are not tested. `glide3x.dll` and the remaining card families have only been tested against a fake Glide; see [Supported cards](#supported-cards). Results with other games and cards are welcome.
 
 <p align="center">
   <img src="img/overlay-unreal.jpg" alt="The overlay in Unreal Gold: FPS, 1% and 0.1% lows, texture and frame buffer memory, Glide version and card, in the top left corner" width="100%">
@@ -78,7 +78,7 @@ How it works:
 | Voodoo2, SLI | yes | yes | **real hardware** with `glide2x.dll`; `glide3x.dll` fake Glide only |
 | Two Voodoo2 without SLI | yes | yes | fake Glide only |
 | Banshee | yes | yes | fake Glide only |
-| Voodoo3 | yes | yes | fake Glide only |
+| Voodoo3 | yes | yes | **real hardware** with `glide2x.dll` (one game); `glide3x.dll` fake Glide only |
 | Voodoo4 / Voodoo5 | yes | yes | fake Glide only |
 
 Glide 1.x (`glide.dll`) is not supported. Details, special cases (32 bpp, FSAA, OpenGL games, Windows 2000/XP) and the test matrix are in [docs/HARDWARE.md](docs/HARDWARE.md).
@@ -372,15 +372,14 @@ A proxy DLL that is loaded by a game and forwards calls to another DLL is, by de
 
 | Game | Card(s) | Windows | Works? | Notes |
 |------|---------|---------|--------|-------|
-| Driver | 2× Voodoo2 12 MB, SLI | Windows 98 | ✅ Works | Tested at 800×600 and 1024×768, 75 Hz |
-| Need for Speed II SE | 2× Voodoo2 12 MB, SLI, Voodoo 3 3000 PCI | Windows 98 | ✅ Works | Tested at 640×480, 60 Hz |
+| Driver | 2× Voodoo2 12 MB, SLI; Voodoo3 3000 PCI | Windows 98 | ✅ Works | Tested at 800×600 and 1024×768, 75 Hz |
+| Need for Speed II SE | 2× Voodoo2 12 MB, SLI | Windows 98 | ✅ Works | Tested at 640×480, 60 Hz |
 | Need for Speed III: Hot Pursuit | 2× Voodoo2 12 MB, SLI | Windows 98 | ✅ Works | Tested at 800×600 and 1024×768, 60 Hz |
-| Need for Speed IV Road Challenge/High Stakes | 2× Voodoo2 12 MB, SLI | Windows 98 | It doesn't work yet | ---- |
+| Need for Speed IV: Road Challenge / High Stakes | 2× Voodoo2 12 MB, SLI | Windows 98 | ❌ Not yet | — |
 | Quake II (Glide renderer) | 2× Voodoo2 12 MB, SLI | Windows 98 | ✅ Works | Tested at 800×600 and 1024×768, 75 Hz |
 | Unreal Gold (Glide renderer) | 2× Voodoo2 12 MB, SLI | Windows 98 | ✅ Works | Tested at 800×600 and 1024×768, 75 Hz |
 | Croc: Legend of the Gobbos | 2× Voodoo2 12 MB, SLI | Windows 98 | ✅ Works | Tested at 800×600, 60 Hz |
-| Fosaken | 2× Voodoo2 12 MB, SLI, Voodoo 3 3000 PCI | Windows 98 | It doesn't work yet | ---- |
-| Turok | 2× Voodoo2 12 MB, SLI, Voodoo 3 3000 PCI | Windows 98 | It doesn't work yet | ---- |
+| Turok | 2× Voodoo2 12 MB, SLI; Voodoo3 3000 PCI | Windows 98 | ❌ Not yet | — |
 
 Report results with the *Game compatibility* issue form.
 

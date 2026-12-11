@@ -14,6 +14,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- Compatibility: Driver also works on a Voodoo3 3000 PCI; Need for Speed IV and Turok are listed as not working yet.
 - The Spanish summary at the end of `README.md` is replaced by `README.es.md`; every README starts with the same line of languages.
 
 ## [1.0.0] - 2026-12-09
