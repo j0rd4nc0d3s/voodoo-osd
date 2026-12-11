@@ -1,4 +1,4 @@
-<!-- translated-from: README.md sha256:3ff642eac16fcc4a8728b8e877b25ff3f6e227aa4ca0aa890fc4be36a1e803d3 -->
+<!-- translated-from: README.md sha256:08718f56025d1abff66c91a099138feac31ca93483b46662fac1d2c57d656967 -->
 <p align="center"><a href="README.md">English</a> · <a href="README.es.md">Español</a> · <a href="README.fr.md">Français</a> · <a href="README.de.md">Deutsch</a> · <a href="README.it.md">Italiano</a> · <a href="README.nl.md">Nederlands</a></p>
 
 > **Traducción del [README en inglés](README.md), hecha con ayuda de IA.** Si hay diferencias, manda el inglés. Se agradecen las correcciones: abre un [aviso de corrección de traducción](https://github.com/j0rd4nc0d3s/voodoo-osd/issues/new?template=translation_fix.yml).
@@ -34,7 +34,7 @@
   <img alt="Releases con atestación de procedencia e inmutables" src="https://img.shields.io/badge/releases-attested%20%2B%20immutable-2ea44f">
 </p>
 
-> **Estado: 1.0.** La última versión está en la [página de Releases](https://github.com/j0rd4nc0d3s/voodoo-osd/releases). Las pruebas en hardware real cubren Windows 98 SE con una pareja de Voodoo2 de 12 MB en SLI y `glide2x.dll`, con seis juegos; consulta [Compatibilidad](#compatibilidad). La herramienta de configuración se ha usado en Windows 98 SE con esos juegos y abre en Windows 11; Windows 95, ME, 2000 y XP no están probados. `glide3x.dll` y las demás familias de tarjetas solo se han probado con un Glide simulado; consulta [Tarjetas compatibles](#tarjetas-compatibles). Los resultados con otros juegos y tarjetas son bienvenidos.
+> **Estado: 1.0.** La última versión está en la [página de Releases](https://github.com/j0rd4nc0d3s/voodoo-osd/releases). Las pruebas en hardware real cubren Windows 98 SE con una pareja de Voodoo2 de 12 MB en SLI y `glide2x.dll`, con seis juegos, y uno de ellos (Driver) también en una Voodoo3 3000 PCI; otros dos juegos todavía no funcionan; consulta [Compatibilidad](#compatibilidad). La herramienta de configuración se ha usado en Windows 98 SE con esos juegos y abre en Windows 11; Windows 95, ME, 2000 y XP no están probados. `glide3x.dll` y el resto de familias de tarjetas solo se han probado con un Glide simulado; consulta [Tarjetas compatibles](#tarjetas-compatibles). Los resultados con otros juegos y tarjetas son bienvenidos.
 
 <p align="center">
   <img src="img/overlay-unreal.jpg" alt="El overlay en Unreal Gold: FPS, 1 % y 0,1 % low, memoria de texturas y de framebuffer, versión de Glide y tarjeta, en la esquina superior izquierda" width="100%">
@@ -81,7 +81,7 @@ Cómo funciona:
 | Voodoo2, SLI | sí | sí | **hardware real** con `glide2x.dll`; `glide3x.dll` solo con Glide simulado |
 | Dos Voodoo2 sin SLI | sí | sí | solo con Glide simulado |
 | Banshee | sí | sí | solo con Glide simulado |
-| Voodoo3 | sí | sí | solo con Glide simulado |
+| Voodoo3 | sí | sí | **hardware real** con `glide2x.dll` (un juego); `glide3x.dll` solo con Glide simulado |
 | Voodoo4 / Voodoo5 | sí | sí | solo con Glide simulado |
 
 Glide 1.x (`glide.dll`) no es compatible. Los detalles, los casos especiales (32 bpp, FSAA, juegos OpenGL, Windows 2000/XP) y la matriz de pruebas están en [docs/HARDWARE.md](docs/HARDWARE.md) (en inglés).
@@ -375,12 +375,14 @@ Una DLL proxy que carga un juego y reenvía las llamadas a otra DLL es, por dise
 
 | Juego | Tarjeta(s) | Windows | ¿Funciona? | Notas |
 |------|---------|---------|--------|-------|
-| Driver | 2× Voodoo2 12 MB, SLI | Windows 98 | ✅ Funciona | Probado a 800×600 y 1024×768, 75 Hz |
+| Driver | 2× Voodoo2 12 MB, SLI; Voodoo3 3000 PCI | Windows 98 | ✅ Funciona | Probado a 800×600 y 1024×768, 75 Hz |
 | Need for Speed II SE | 2× Voodoo2 12 MB, SLI | Windows 98 | ✅ Funciona | Probado a 640×480, 60 Hz |
 | Need for Speed III: Hot Pursuit | 2× Voodoo2 12 MB, SLI | Windows 98 | ✅ Funciona | Probado a 800×600 y 1024×768, 60 Hz |
+| Need for Speed IV: Road Challenge / High Stakes | 2× Voodoo2 12 MB, SLI | Windows 98 | ❌ Todavía no | — |
 | Quake II (renderer Glide) | 2× Voodoo2 12 MB, SLI | Windows 98 | ✅ Funciona | Probado a 800×600 y 1024×768, 75 Hz |
 | Unreal Gold (renderer Glide) | 2× Voodoo2 12 MB, SLI | Windows 98 | ✅ Funciona | Probado a 800×600 y 1024×768, 75 Hz |
 | Croc: Legend of the Gobbos | 2× Voodoo2 12 MB, SLI | Windows 98 | ✅ Funciona | Probado a 800×600, 60 Hz |
+| Turok | 2× Voodoo2 12 MB, SLI; Voodoo3 3000 PCI | Windows 98 | ❌ Todavía no | — |
 
 Informa de los resultados con el formulario de incidencia *Game compatibility*.
 

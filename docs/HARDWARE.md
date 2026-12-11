@@ -51,7 +51,8 @@ Not supported: no reference driver was available to take the export list from. T
 | Voodoo2 SLI, Glide 3 | yes | no |
 | Two Voodoo2 without SLI | yes | no |
 | Banshee, Glide 2 and 3 | yes | no |
-| Voodoo3, Glide 2 and 3 | yes | no |
+| Voodoo3, Glide 2 | yes | yes (3000 PCI, one game) |
+| Voodoo3, Glide 3 | yes | no |
 | Voodoo4/5 with 1, 2, 4 chips (Glide 3) | yes | no |
 | Voodoo4/5 32 bpp | yes | no |
 | Voodoo4/5 FSAA | no | no |
