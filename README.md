@@ -373,11 +373,14 @@ A proxy DLL that is loaded by a game and forwards calls to another DLL is, by de
 | Game | Card(s) | Windows | Works? | Notes |
 |------|---------|---------|--------|-------|
 | Driver | 2× Voodoo2 12 MB, SLI | Windows 98 | ✅ Works | Tested at 800×600 and 1024×768, 75 Hz |
-| Need for Speed II SE | 2× Voodoo2 12 MB, SLI | Windows 98 | ✅ Works | Tested at 640×480, 60 Hz |
+| Need for Speed II SE | 2× Voodoo2 12 MB, SLI, Voodoo 3 3000 PCI | Windows 98 | ✅ Works | Tested at 640×480, 60 Hz |
 | Need for Speed III: Hot Pursuit | 2× Voodoo2 12 MB, SLI | Windows 98 | ✅ Works | Tested at 800×600 and 1024×768, 60 Hz |
+| Need for Speed IV Road Challenge/High Stakes | 2× Voodoo2 12 MB, SLI | Windows 98 | It doesn't work yet | ---- |
 | Quake II (Glide renderer) | 2× Voodoo2 12 MB, SLI | Windows 98 | ✅ Works | Tested at 800×600 and 1024×768, 75 Hz |
 | Unreal Gold (Glide renderer) | 2× Voodoo2 12 MB, SLI | Windows 98 | ✅ Works | Tested at 800×600 and 1024×768, 75 Hz |
 | Croc: Legend of the Gobbos | 2× Voodoo2 12 MB, SLI | Windows 98 | ✅ Works | Tested at 800×600, 60 Hz |
+| Fosaken | 2× Voodoo2 12 MB, SLI, Voodoo 3 3000 PCI | Windows 98 | It doesn't work yet | ---- |
+| Turok | 2× Voodoo2 12 MB, SLI, Voodoo 3 3000 PCI | Windows 98 | It doesn't work yet | ---- |
 
 Report results with the *Game compatibility* issue form.
 
